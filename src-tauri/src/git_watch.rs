@@ -18,6 +18,15 @@ impl GitWatchState {
             handles: Arc::new(DashMap::new()),
         }
     }
+
+    /// Abort every watcher. Used when the frontend is reloaded after a web
+    /// process crash; the new frontend re-registers the ones it needs.
+    pub fn abort_all(&self) {
+        self.handles.retain(|_, h| {
+            h.abort();
+            false
+        });
+    }
 }
 
 /// Start auto-refresh for a git panel tab.

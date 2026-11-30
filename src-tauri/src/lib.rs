@@ -43,6 +43,11 @@ pub fn run() {
             monitor::log_startup(&app.package_info().version.to_string());
             monitor::attach_app(app.handle().clone());
             monitor::start_watchdog();
+            if let Some(window) = app.get_webview_window("main") {
+                if let Err(e) = webview::install_crash_recovery(&window) {
+                    log::warn!("web process crash recovery not installed: {}", e);
+                }
+            }
             #[cfg(target_os = "windows")]
             {
                 if let Some(window) = app.get_webview_window("main") {

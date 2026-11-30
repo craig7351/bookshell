@@ -10,7 +10,8 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { api } from "../ipc/api";
 import { registerOsc52 } from "./osc52";
-import { installMiddleClickPaste } from "./middlePaste";
+import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
+import { installWordSelection } from "./wordSelect";
 import { general } from "../stores/general";
 import {
   closeSideTerm,
@@ -253,6 +254,24 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
     } catch {}
     term.open(host);
     fit.fit();
+    // CJK-aware double-click selection (full-width punctuation splits words).
+    installWordSelection(term);
+    // Shift+Insert: paste via the native clipboard instead of WebKitGTK's
+    // own paste (which desyncs the IME and eats the next keystroke). See the
+    // matching handler in Terminal.tsx.
+    term.attachCustomKeyEventHandler((e) => {
+      if (!isShiftInsert(e)) return true;
+      if (e.type === "keydown") {
+        e.preventDefault();
+        api
+          .clipboardReadText()
+          .then((text) => {
+            if (text) term?.paste(text);
+          })
+          .catch((err) => console.warn("Shift+Insert paste failed", err));
+      }
+      return false;
+    });
     // Push the actual fitted size to the PTY. side terminals are opened with
     // placeholder cols/rows (100x30), so without this the remote shell sits at
     // a smaller viewport than xterm displays.

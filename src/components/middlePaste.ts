@@ -61,3 +61,8 @@ export function installMiddleClickPaste(host: HTMLElement, getTerm: () => Termin
     host.removeEventListener("paste", onPaste, true);
   };
 }
+
+/** True for a bare Shift+Insert key event (keydown or keyup). */
+export function isShiftInsert(e: KeyboardEvent): boolean {
+  return e.key === "Insert" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey;
+}
