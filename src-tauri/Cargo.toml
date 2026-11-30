@@ -52,8 +52,9 @@ windows = { version = "0.61", features = [
 ] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
-# Same version wry/tauri already pull in; used for web-process crash recovery.
-webkit2gtk = { version = "2.0", features = ["v2_40"] }
+# Same version/baseline feature (v2_38) wry already uses; the APIs we need
+# (web-process-terminated, terminate_web_process) are far older than that.
+webkit2gtk = { version = "2.0", features = ["v2_38"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-text = "22"

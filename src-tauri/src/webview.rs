@@ -61,6 +61,14 @@ pub fn configure(_window: &tauri::WebviewWindow) -> Result<(), String> {
 // the page so the frontend restores tabs and reconnects them.
 // ──────────────────────────────────────────────────────────────────────
 
+/// More than `CRASH_LOOP_MAX` terminations within `CRASH_LOOP_WINDOW` means the
+/// page crashes on load; stop reloading so we don't tear down every backend
+/// session in an endless loop.
+#[cfg(target_os = "linux")]
+const CRASH_LOOP_MAX: usize = 3;
+#[cfg(target_os = "linux")]
+const CRASH_LOOP_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+
 #[cfg(target_os = "linux")]
 static APP: std::sync::OnceLock<tauri::AppHandle> = std::sync::OnceLock::new();
 
@@ -71,9 +79,27 @@ pub fn install_crash_recovery(window: &tauri::WebviewWindow) -> Result<(), Strin
 
     let app = window.app_handle().clone();
     let _ = APP.set(app.clone());
+    // Crash-loop guard: timestamps of recent terminations.
+    let recent: std::sync::Mutex<Vec<std::time::Instant>> = std::sync::Mutex::new(Vec::new());
     window
         .with_webview(move |pv| {
             pv.inner().connect_web_process_terminated(move |wv, reason| {
+                {
+                    let now = std::time::Instant::now();
+                    let mut r = recent.lock().unwrap_or_else(|e| e.into_inner());
+                    r.retain(|t| now.duration_since(*t) < CRASH_LOOP_WINDOW);
+                    r.push(now);
+                    if r.len() > CRASH_LOOP_MAX {
+                        crate::monitor::append_debug(&format!(
+                            "WEBPROCESS-TERMINATED reason={:?}; {} crashes within {}s, NOT reloading (crash loop)",
+                            reason,
+                            r.len(),
+                            CRASH_LOOP_WINDOW.as_secs()
+                        ));
+                        log::error!("WebKit web process crash loop; giving up on reload");
+                        return;
+                    }
+                }
                 let state = app.state::<crate::AppState>();
                 let closed = crate::ssh::close_all_sessions(&state);
                 app.state::<crate::git_watch::GitWatchState>().abort_all();
