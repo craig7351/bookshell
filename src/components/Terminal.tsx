@@ -17,6 +17,7 @@ import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "../ipc/api";
 import { registerOsc52 } from "./osc52";
 import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
+import { installWordSelection } from "./wordSelect";
 import { registerAiSignals } from "./aiSignals";
 import {
   bumpFit,
@@ -330,6 +331,8 @@ export function TerminalView(props: Props) {
     // The WebGL addon is mounted by the active-tab effect below, after open.
     term.open(host);
     fit.fit();
+    // CJK-aware double-click selection (full-width punctuation splits words).
+    installWordSelection(term);
 
     // Ctrl+F must reach App.tsx's search handler. xterm would otherwise swallow
     // it in the capture phase and forward ^F to the shell. Returning false here

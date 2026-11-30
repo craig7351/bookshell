@@ -11,6 +11,7 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { api } from "../ipc/api";
 import { registerOsc52 } from "./osc52";
 import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
+import { installWordSelection } from "./wordSelect";
 import { general } from "../stores/general";
 import {
   closeSideTerm,
@@ -253,6 +254,8 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
     } catch {}
     term.open(host);
     fit.fit();
+    // CJK-aware double-click selection (full-width punctuation splits words).
+    installWordSelection(term);
     // Shift+Insert: paste via the native clipboard instead of WebKitGTK's
     // own paste (which desyncs the IME and eats the next keystroke). See the
     // matching handler in Terminal.tsx.
