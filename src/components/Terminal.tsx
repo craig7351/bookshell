@@ -16,7 +16,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "../ipc/api";
 import { registerOsc52 } from "./osc52";
-import { installMiddleClickPaste } from "./middlePaste";
+import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
 import { registerAiSignals } from "./aiSignals";
 import {
   bumpFit,
@@ -336,6 +336,20 @@ export function TerminalView(props: Props) {
     // tells xterm to skip the event entirely and let it bubble normally.
     term.attachCustomKeyEventHandler((e) => {
       if (e.ctrlKey && !e.altKey && e.key.toLowerCase() === "f") return false;
+      // Shift+Insert: take over from WebKitGTK's native paste. The native path
+      // reads the clipboard through WebKit (synchronous, can stall the main
+      // loop) and xterm's paste listener never preventDefault()s, so WebKit
+      // also inserts the text into the helper textarea behind xterm's back.
+      // With an IME (ibus/fcitx) active that left the textarea/IME state out
+      // of sync and the first keystroke after the paste was swallowed. Route
+      // it through the same native-clipboard path as Ctrl+Shift+V instead.
+      if (isShiftInsert(e)) {
+        if (e.type === "keydown") {
+          e.preventDefault();
+          void pasteFromClipboard();
+        }
+        return false;
+      }
       return true;
     });
 
@@ -433,11 +447,11 @@ export function TerminalView(props: Props) {
       }
     }
 
-    // Ctrl+Shift+V: paste image if clipboard has one, otherwise paste text.
-    const onCtrlShiftV = async (e: KeyboardEvent) => {
-      if (!e.ctrlKey || !e.shiftKey || e.altKey || e.key !== "V") return;
+    // Ctrl+Shift+V / Shift+Insert: paste image if clipboard has one,
+    // otherwise paste text. Reads the clipboard natively (arboard), never
+    // through WebKit.
+    async function pasteFromClipboard() {
       if (!props.active) return;
-      e.preventDefault();
       try {
         const didImage = await pasteImage();
         if (!didImage) {
@@ -450,6 +464,12 @@ export function TerminalView(props: Props) {
       } catch (err) {
         console.warn("clipboard paste failed", err);
       }
+    }
+    const onCtrlShiftV = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || !e.shiftKey || e.altKey || e.key !== "V") return;
+      if (!props.active) return;
+      e.preventDefault();
+      void pasteFromClipboard();
     };
     window.addEventListener("keydown", onCtrlShiftV);
     onCleanup(() => window.removeEventListener("keydown", onCtrlShiftV));
