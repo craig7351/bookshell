@@ -590,6 +590,30 @@ pub async fn ssh_disconnect(
     Ok(())
 }
 
+/// Close every backend session. Used when the webview is reloaded after a
+/// web process crash: the fresh frontend restores tabs and opens new sessions,
+/// so the old PTYs / SSH channels would otherwise keep running unseen.
+pub fn close_all_sessions(state: &AppState) -> usize {
+    let ids: Vec<String> = state.sessions.iter().map(|e| e.key().clone()).collect();
+    let mut closed = 0;
+    for id in ids {
+        let Some((_, handle)) = state.sessions.remove(&id) else { continue };
+        closed += 1;
+        match handle.transport {
+            Transport::Telnet(cancel) => { let _ = cancel.send(()); }
+            #[cfg(windows)]
+            Transport::Serial(shutdown) => {
+                tauri::async_runtime::spawn(async move { shutdown.close().await });
+            }
+            Transport::Ssh | Transport::Local => {
+                let tx = handle.tx;
+                tauri::async_runtime::spawn(async move { let _ = tx.send(Cmd::Close).await; });
+            }
+        }
+    }
+    closed
+}
+
 /// Upload a local file to `/tmp/bookshell-clip/<basename>` on the remote host
 /// piggybacking on the existing SSH session's exec channel. Used by the
 /// clipboard image paste flow on SSH tabs. Returns the absolute remote path

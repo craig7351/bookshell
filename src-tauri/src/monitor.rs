@@ -139,7 +139,7 @@ pub fn debug_log_path() -> PathBuf {
 
 /// Append one timestamped line to the debug log. Best-effort: any IO error is
 /// swallowed (we must never panic from inside the panic hook / watchdog).
-fn append_debug(line: &str) {
+pub(crate) fn append_debug(line: &str) {
     let path = debug_log_path();
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
@@ -225,7 +225,15 @@ pub fn start_watchdog() {
     let cell = heartbeat_cell();
     std::thread::spawn(move || {
         let threshold = Duration::from_secs(10);
+        // If the UI stays dead this long, assume it won't come back on its own
+        // and ask the platform layer to restart the web content process
+        // (Linux/WebKitGTK only; no-op elsewhere). Observed stalls that did
+        // self-recover lasted up to ~3 min (v1.7.0, 2026-11-26), so wait 5 min.
+        // Linux `Instant` is CLOCK_MONOTONIC, which does not advance during
+        // system suspend, so sleep/wake cannot trigger this.
+        let recover_after = Duration::from_secs(300);
         let mut outage = false;
+        let mut recovery_attempted = false;
         // RSS breadcrumb state: log every 60 s, or immediately on a big jump.
         let mut sys = System::new();
         let pid = sysinfo::get_current_pid().unwrap_or_else(|_| Pid::from(0));
@@ -268,9 +276,18 @@ pub fn start_watchdog() {
                     ));
                     outage = true;
                 }
+                if !recovery_attempted && gap > recover_after {
+                    recovery_attempted = true;
+                    append_debug(&format!(
+                        "FRONTEND-RECOVERY no heartbeat for {:.1}s, restarting web process",
+                        gap.as_secs_f64()
+                    ));
+                    crate::webview::restart_web_process();
+                }
             } else if outage {
                 append_debug("FRONTEND-RECOVERED heartbeat resumed");
                 outage = false;
+                recovery_attempted = false;
             }
         }
     });

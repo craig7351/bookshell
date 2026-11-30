@@ -26,6 +26,8 @@ timestamped `[YYYY-MM-DD HH:MM:SS.mmm]`. Line types:
 | `FRONTEND-UNRESPONSIVE` | Backend got no heartbeat for >10s — **UI is frozen right now**. | `start_watchdog()` thread |
 | `FRONTEND-RECOVERED` | Heartbeats resumed after an outage. | `start_watchdog()` thread |
 | `RUST-PANIC` | Backend panicked (file:line + message). | panic hook |
+| `FRONTEND-RECOVERY` | No heartbeat for >300s; backend is killing the web content process to force a reload (Linux). | `start_watchdog()` thread |
+| `WEBPROCESS-TERMINATED` | WebKitGTK web content process died (crash / OOM / killed). Backend closed the orphaned sessions and reloaded the UI (Linux). | `webview::install_crash_recovery` |
 
 ### 2. In-app diagnostics popover (live, ephemeral)
 

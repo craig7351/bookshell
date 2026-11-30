@@ -534,6 +534,7 @@ dependencies = [
  "tokio",
  "toml 0.8.2",
  "uuid",
+ "webkit2gtk",
  "webview2-com",
  "windows 0.61.3",
 ]
