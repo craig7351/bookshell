@@ -24,8 +24,37 @@ const HELD_WINDOW_MS = 5000;
  *
  * Returns a cleanup function that removes the listeners.
  */
-export function installMiddleClickPaste(host: HTMLElement, getTerm: () => Terminal | undefined): () => void {
+export function installMiddleClickPaste(
+  host: HTMLElement,
+  getTerm: () => Terminal | undefined,
+  rightClickPaste: () => boolean = () => false,
+): () => void {
   let suppressUntil = 0;
+
+  // Optional: right-click pastes too (settings → Mouse). Capture phase so it
+  // also wins over xterm's own right-click handling and mouse-mode apps.
+  const onRightDown = (e: MouseEvent) => {
+    if (e.button !== 2 || !rightClickPaste()) return;
+    e.preventDefault();
+    e.stopPropagation();
+    api
+      .clipboardReadText()
+      .then((text) => {
+        if (text) getTerm()?.paste(text);
+      })
+      .catch((err) => console.warn("right-click paste failed", err));
+  };
+  const onRightUp = (e: MouseEvent) => {
+    if (e.button !== 2 || !rightClickPaste()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  // Suppress the native context menu while the option is on.
+  const onContextMenu = (e: MouseEvent) => {
+    if (!rightClickPaste()) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
 
   const onDown = (e: MouseEvent) => {
     if (e.button !== 1) return;
@@ -52,10 +81,16 @@ export function installMiddleClickPaste(host: HTMLElement, getTerm: () => Termin
     e.stopImmediatePropagation();
   };
 
+  host.addEventListener("mousedown", onRightDown, true);
+  host.addEventListener("mouseup", onRightUp, true);
+  host.addEventListener("contextmenu", onContextMenu, true);
   host.addEventListener("mousedown", onDown);
   host.addEventListener("mouseup", onUp, true);
   host.addEventListener("paste", onPaste, true);
   return () => {
+    host.removeEventListener("mousedown", onRightDown, true);
+    host.removeEventListener("mouseup", onRightUp, true);
+    host.removeEventListener("contextmenu", onContextMenu, true);
     host.removeEventListener("mousedown", onDown);
     host.removeEventListener("mouseup", onUp, true);
     host.removeEventListener("paste", onPaste, true);

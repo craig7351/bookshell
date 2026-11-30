@@ -16,6 +16,7 @@ const defaults: GeneralSettings = {
   git_poll_secs: 5,
   tab_position: "left",
   ai_alerts: true,
+  right_click_paste: false,
 };
 
 const [general, setGeneral] = createSignal<GeneralSettings>(defaults);

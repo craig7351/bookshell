@@ -362,7 +362,7 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
     host.addEventListener("mouseup", onMouseUp);
 
     // Middle-click paste (and the Linux double-paste guard): see middlePaste.ts.
-    const removeMiddlePaste = installMiddleClickPaste(host, () => term);
+    const removeMiddlePaste = installMiddleClickPaste(host, () => term, () => general().right_click_paste);
 
     const ro = new ResizeObserver(() => {
       if (isSideTermOpen(props.parentTabId)) fit?.fit();

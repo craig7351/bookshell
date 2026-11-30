@@ -540,7 +540,7 @@ export function TerminalView(props: Props) {
     onCleanup(() => window.removeEventListener("keydown", onCopyKey));
 
     // Middle-click paste (and the Linux double-paste guard): see middlePaste.ts.
-    onCleanup(installMiddleClickPaste(host, () => term));
+    onCleanup(installMiddleClickPaste(host, () => term, () => general().right_click_paste));
 
     const ro = new ResizeObserver(() => {
       if (props.active) fit?.fit();

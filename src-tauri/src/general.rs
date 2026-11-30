@@ -29,6 +29,10 @@ pub struct GeneralSettings {
     /// window is in the background.
     #[serde(default = "default_true")]
     pub ai_alerts: bool,
+    /// Right-click pastes the clipboard (like middle-click) instead of
+    /// opening the context menu.
+    #[serde(default)]
+    pub right_click_paste: bool,
 }
 
 impl Default for GeneralSettings {
@@ -44,6 +48,7 @@ impl Default for GeneralSettings {
             terminal_background: None,
             tab_position: default_tab_position(),
             ai_alerts: true,
+            right_click_paste: false,
         }
     }
 }

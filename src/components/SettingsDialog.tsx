@@ -172,6 +172,22 @@ function GeneralPane() {
         </SettingsRow>
       </SettingsGroup>
 
+      <SettingsGroup label="Mouse">
+        <SettingsRow
+          label="Right-click paste"
+          hint="Right-click pastes the clipboard (like middle-click) instead of opening the context menu."
+        >
+          <label style={{ display: "inline-flex", "align-items": "center", gap: "6px", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={general().right_click_paste}
+              onChange={(e) => updateGeneral({ right_click_paste: e.currentTarget.checked })}
+            />
+            Enabled
+          </label>
+        </SettingsRow>
+      </SettingsGroup>
+
       <SettingsGroup label="AI sessions">
         <SettingsRow
           label="Background alerts"

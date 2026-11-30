@@ -385,6 +385,7 @@ export interface GeneralSettings {
   terminal_background: string | null;
   tab_position: TabPosition;
   ai_alerts: boolean;
+  right_click_paste: boolean;
 }
 
 export type TabPosition = "left" | "top";
