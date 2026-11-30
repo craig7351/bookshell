@@ -12,6 +12,7 @@ import { api } from "../ipc/api";
 import { registerOsc52 } from "./osc52";
 import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
 import { installWordSelection } from "./wordSelect";
+import { isLinux } from "../stores/connections";
 import { general } from "../stores/general";
 import {
   closeSideTerm,
@@ -260,7 +261,7 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
     // own paste (which desyncs the IME and eats the next keystroke). See the
     // matching handler in Terminal.tsx.
     term.attachCustomKeyEventHandler((e) => {
-      if (!isShiftInsert(e)) return true;
+      if (!isLinux() || !isShiftInsert(e)) return true;
       if (e.type === "keydown") {
         e.preventDefault();
         api

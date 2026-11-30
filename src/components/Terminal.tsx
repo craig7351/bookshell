@@ -30,7 +30,7 @@ import {
 } from "../stores/tabs";
 import { closeSearch, isSearchOpenFor } from "../stores/search";
 import { general } from "../stores/general";
-import { connectionDescription, connectionUnavailable, connections, serialWindowsOnly } from "../stores/connections";
+import { connectionDescription, connectionUnavailable, connections, serialWindowsOnly, isLinux } from "../stores/connections";
 import { connectTab, reconnectTabFromProfile } from "../stores/tabs";
 
 interface Props {
@@ -346,7 +346,7 @@ export function TerminalView(props: Props) {
       // With an IME (ibus/fcitx) active that left the textarea/IME state out
       // of sync and the first keystroke after the paste was swallowed. Route
       // it through the same native-clipboard path as Ctrl+Shift+V instead.
-      if (isShiftInsert(e)) {
+      if (isLinux() && isShiftInsert(e)) {
         if (e.type === "keydown") {
           e.preventDefault();
           void pasteFromClipboard();
