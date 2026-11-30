@@ -1,4 +1,5 @@
 import { createEffect, createSignal, For, lazy, onCleanup, onMount, Show, Suspense } from "solid-js";
+import { installCopyGuard } from "./components/copyGuard";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { CommandBar } from "./components/CommandBar";
@@ -173,6 +174,8 @@ export default function App() {
 
   onMount(() => {
     initDiagnostics();
+    // Never let WebKit's native copy put the app's HTML on the clipboard.
+    onCleanup(installCopyGuard());
 
     // Connections must be loaded before tab restore so reconnect can find profiles.
     (async () => {
