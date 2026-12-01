@@ -401,8 +401,10 @@ export interface CommandButton {
   hotkey?: string | null;
   color?: string | null;
   icon?: string | null;
+  /** Optional group; the command bar's dropdown filters by it. */
+  group?: string | null;
 }
 
-export type ImportedCommandButton = Pick<CommandButton, "label" | "command" | "send_enter">;
+export type ImportedCommandButton = Pick<CommandButton, "label" | "command" | "send_enter" | "group">;
 
 export type { UnlistenFn };

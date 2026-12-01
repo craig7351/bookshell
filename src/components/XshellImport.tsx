@@ -43,9 +43,12 @@ export function XshellImport() {
   async function save() {
     const current = preview();
     if (!current || busy() || !selected().size) return;
+    // The .qbl file name ("ops.qbl" → "ops") becomes the buttons' group, so
+    // each imported set gets its own entry in the command bar dropdown.
+    const group = current.filename.replace(/\.[^.]*$/, "").trim() || null;
     const buttons = current.buttons
       .filter((entry) => selected().has(entry.index))
-      .map(({ label, command, send_enter }) => ({ label, command, send_enter }));
+      .map(({ label, command, send_enter }) => ({ label, command, send_enter, group }));
     setStatus(null);
     setBusy("saving");
     try {
@@ -65,7 +68,7 @@ export function XshellImport() {
 
   return (
     <SettingsGroup label="Xshell Quick Commands">
-      <SettingsRow stacked hint="Add commands from a .qbl file to your command buttons.">
+      <SettingsRow stacked hint="Add commands from a .qbl file to your command buttons. They are grouped under the file name.">
         <input
           ref={fileInput}
           type="file"

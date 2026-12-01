@@ -1,6 +1,15 @@
 import { createEffect, createSignal, For, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { api, type CommandButton } from "../ipc/api";
-import { buttons, loadButtons } from "../stores/buttons";
+import {
+  activeGroup,
+  ALL_GROUPS,
+  buttonGroups,
+  hasUngroupedButtons,
+  loadButtons,
+  setActiveGroup,
+  UNGROUPED,
+  visibleButtons,
+} from "../stores/buttons";
 import { Icon } from "../icons";
 import { activeTab, bumpFit, supportsShellTools, writeTabInput } from "../stores/tabs";
 import { button, C, FONT, H, M, R, S, SH, T } from "../theme";
@@ -60,9 +69,10 @@ export function CommandBar(props: Props) {
     onCleanup(() => ro.disconnect());
   });
 
-  // The pill list changes width when buttons are added / renamed in Settings.
+  // The pill list changes width when buttons are added / renamed in Settings,
+  // or when another group is picked in the dropdown.
   createEffect(() => {
-    buttons();
+    visibleButtons();
     queueMicrotask(measure);
   });
 
@@ -152,6 +162,32 @@ export function CommandBar(props: Props) {
 
   return (
     <div style={dockStyle}>
+      {/* Group picker. Only shown once at least one button has a group, so a
+          short ungrouped list looks exactly as before. */}
+      <Show when={buttonGroups().length > 0}>
+        <select
+          class="bs-input"
+          aria-label="Command button group"
+          title="Command button group"
+          style={groupSelectStyle}
+          onChange={(e) => {
+            setActiveGroup(e.currentTarget.value);
+            if (scroller) scroller.scrollLeft = 0;
+            // Hand the keyboard back to the terminal, as a pill press does.
+            const t = activeTab();
+            if (t) bumpFit(t.id);
+          }}
+        >
+          <option value={ALL_GROUPS} selected={activeGroup() === ALL_GROUPS}>All</option>
+          <For each={buttonGroups()}>
+            {(g) => <option value={g} selected={activeGroup() === g}>{g}</option>}
+          </For>
+          <Show when={hasUngroupedButtons()}>
+            <option value={UNGROUPED} selected={activeGroup() === UNGROUPED}>Ungrouped</option>
+          </Show>
+        </select>
+        <div style={editSepStyle} />
+      </Show>
       <div
         ref={scroller}
         class={fade() ? "bs-dock-scroll bs-dock-fade" : "bs-dock-scroll"}
@@ -167,7 +203,7 @@ export function CommandBar(props: Props) {
           e.preventDefault();
         }}
       >
-        <For each={buttons()}>
+        <For each={visibleButtons()}>
           {(b) => {
             // A user colour shows as a 6px dot plus a 35% border tint — the
             // label itself stays --text-2 so twelve pills read as one row and
@@ -269,6 +305,17 @@ const dockStyle: JSX.CSSProperties = {
   background: C.bg2,
   "border-top": `1px solid ${C.border}`,
   "flex-shrink": 0,
+};
+
+/** Compact dropdown at the dock's left edge. Capped width so a long group
+ *  name can't eat the pill strip. */
+const groupSelectStyle: JSX.CSSProperties = {
+  height: H.compact,
+  "max-width": "160px",
+  padding: `0 ${S[1.5]}`,
+  ...T[12],
+  "flex-shrink": 0,
+  cursor: "pointer",
 };
 
 /** The scrolling half. nowrap + overflow-x is what keeps the terminal height

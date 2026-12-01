@@ -35,12 +35,17 @@ import {
   newConnection,
 } from "../stores/connections";
 import {
+  activeGroup,
+  ALL_GROUPS,
+  buttonGroups,
   buttons,
+  groupOf,
   loadButtons,
   moveButton,
   newButtonId,
   removeButton,
   saveButton,
+  UNGROUPED,
 } from "../stores/buttons";
 import {
   ACTIONS,
@@ -1046,13 +1051,16 @@ function ButtonsPane() {
       hotkey: null,
       color: null,
       icon: null,
+      // New buttons land in the group the command bar is showing, so they
+      // appear right where the user is looking.
+      group: activeGroup() === ALL_GROUPS || activeGroup() === UNGROUPED ? null : activeGroup(),
     });
   }
   async function save() {
     const b = editing();
     if (!b) return;
     if (!b.label.trim() || !b.command.trim()) return;
-    await saveButton(b);
+    await saveButton({ ...b, group: b.group?.trim() || null });
     setEditing(null);
   }
 
@@ -1102,6 +1110,9 @@ function ButtonsPane() {
                       {b.send_enter && <span style={{ color: C.text4 }}> ⏎</span>}
                       {b.confirm && <span style={{ color: C.orange, "margin-left": S[1.5] }}>confirm</span>}
                     </div>
+                    <Show when={groupOf(b)}>
+                      {(g) => <div style={{ ...rowMetaStyle, color: C.text3 }}>Group: {g()}</div>}
+                    </Show>
                   </div>
                   <div class="bs-row-actions">
                     <RowIconButton
@@ -1143,6 +1154,20 @@ function ButtonsPane() {
             <SettingsGroup label="Button">
               <SettingsRow label="Label">
                 <input class="bs-input" style={field()} value={c().label} onInput={(e) => setEditing({ ...c(), label: e.currentTarget.value })} />
+              </SettingsRow>
+
+              <SettingsRow label="Group" hint="Optional. Pick it from the dropdown on the command bar.">
+                <input
+                  class="bs-input"
+                  style={field("200px")}
+                  list="bs-button-groups"
+                  placeholder="e.g. git, docker"
+                  value={c().group ?? ""}
+                  onInput={(e) => setEditing({ ...c(), group: e.currentTarget.value || null })}
+                />
+                <datalist id="bs-button-groups">
+                  <For each={buttonGroups()}>{(g) => <option value={g} />}</For>
+                </datalist>
               </SettingsRow>
 
               <SettingsRow label="Icon" hint="Optional. Shown before the label.">

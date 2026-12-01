@@ -29,6 +29,10 @@ pub struct CommandButton {
     pub color: Option<String>,
     #[serde(default)]
     pub icon: Option<String>,
+    /// Optional group name. The command bar's dropdown filters by it so a long
+    /// list of buttons can be split into sets ("git", "docker", ...).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 fn default_true() -> bool {
@@ -87,6 +91,7 @@ fn default_buttons() -> Vec<CommandButton> {
             hotkey: None,
             color: Some("#cba6f7".into()),
             icon: None,
+            group: None,
         },
         CommandButton {
             id: "default-clear".into(),
@@ -98,6 +103,7 @@ fn default_buttons() -> Vec<CommandButton> {
             hotkey: None,
             color: None,
             icon: None,
+            group: None,
         },
         CommandButton {
             id: "default-git-status".into(),
@@ -109,6 +115,7 @@ fn default_buttons() -> Vec<CommandButton> {
             hotkey: None,
             color: None,
             icon: None,
+            group: None,
         },
     ]
 }
@@ -135,6 +142,8 @@ pub struct ImportedCommandButton {
     label: String,
     command: String,
     send_enter: bool,
+    #[serde(default)]
+    group: Option<String>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
@@ -183,6 +192,12 @@ fn append_imported_buttons(
             hotkey: None,
             color: None,
             icon: None,
+            group: button
+                .group
+                .as_deref()
+                .map(str::trim)
+                .filter(|group| !group.is_empty())
+                .map(str::to_owned),
         })
         .collect();
     let added = additions.len();
@@ -231,6 +246,7 @@ mod tests {
             label: label.into(),
             command: command.into(),
             send_enter,
+            group: None,
         }
     }
 
@@ -260,6 +276,18 @@ mod tests {
                 duplicates: 4
             }
         );
+    }
+
+    #[test]
+    fn import_keeps_trimmed_group_and_drops_blank_ones() {
+        let mut existing = Vec::new();
+        let mut grouped = button("a", "a", true);
+        grouped.group = Some("  ops ".into());
+        let mut blank = button("b", "b", true);
+        blank.group = Some("   ".into());
+        append_imported_buttons(&mut existing, &[grouped, blank]).unwrap();
+        assert_eq!(existing[0].group.as_deref(), Some("ops"));
+        assert_eq!(existing[1].group, None);
     }
 
     #[test]
