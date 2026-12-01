@@ -1,4 +1,5 @@
 import { api } from "../ipc/api";
+import { isLinux } from "../stores/connections";
 
 /**
  * Keep WebKit's native "copy" from putting the app's own HTML on the
@@ -21,6 +22,9 @@ import { api } from "../ipc/api";
  *   3. otherwise the active terminal's xterm selection, if any.
  * Nothing is written when there is nothing to copy, so a stray copy never
  * clobbers what the user copied earlier.
+ *
+ * Linux only: the whole-app HTML comes from WebKitGTK. WebView2 (Windows) and
+ * WKWebView (macOS) keep their native copy behaviour untouched.
  */
 
 let terminalSelection: (() => string) | null = null;
@@ -65,6 +69,7 @@ function onCopy(e: ClipboardEvent) {
 }
 
 export function installCopyGuard(): () => void {
+  if (!isLinux()) return () => {};
   window.addEventListener("copy", onCopy);
   return () => window.removeEventListener("copy", onCopy);
 }
@@ -79,6 +84,7 @@ export function installCopyGuard(): () => void {
  * fires there). Must be called after `term.open()`.
  */
 export function installPlainPrimarySelection(term: import("@xterm/xterm").Terminal): void {
+  if (!isLinux()) return;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const emitter = (term as any)._core?._selectionService?._onLinuxMouseSelection;
   if (!emitter || typeof emitter.fire !== "function") {

@@ -174,7 +174,7 @@ export default function App() {
 
   onMount(() => {
     initDiagnostics();
-    // Never let WebKit's native copy put the app's HTML on the clipboard.
+    // Never let WebKitGTK's native copy put the app's HTML on the clipboard (Linux only).
     onCleanup(installCopyGuard());
 
     // Connections must be loaded before tab restore so reconnect can find profiles.
