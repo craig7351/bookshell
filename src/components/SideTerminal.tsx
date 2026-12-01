@@ -13,6 +13,7 @@ import { registerOsc52 } from "./osc52";
 import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
 import { installWordSelection } from "./wordSelect";
 import { isLinux } from "../stores/connections";
+import { installPlainPrimarySelection } from "./copyGuard";
 import { general } from "../stores/general";
 import {
   closeSideTerm,
@@ -257,6 +258,8 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
     fit.fit();
     // CJK-aware double-click selection (full-width punctuation splits words).
     installWordSelection(term);
+    // Plain-text X11 PRIMARY instead of WebKit's HTML (see copyGuard.ts).
+    installPlainPrimarySelection(term);
     // Shift+Insert: paste via the native clipboard instead of WebKitGTK's
     // own paste (which desyncs the IME and eats the next keystroke). See the
     // matching handler in Terminal.tsx.

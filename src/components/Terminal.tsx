@@ -18,6 +18,7 @@ import { api } from "../ipc/api";
 import { registerOsc52 } from "./osc52";
 import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
 import { installWordSelection } from "./wordSelect";
+import { installPlainPrimarySelection, setActiveTerminalSelection } from "./copyGuard";
 import { registerAiSignals } from "./aiSignals";
 import {
   bumpFit,
@@ -333,6 +334,8 @@ export function TerminalView(props: Props) {
     fit.fit();
     // CJK-aware double-click selection (full-width punctuation splits words).
     installWordSelection(term);
+    // Plain-text X11 PRIMARY instead of WebKit's HTML (see copyGuard.ts).
+    installPlainPrimarySelection(term);
 
     // Ctrl+F must reach App.tsx's search handler. xterm would otherwise swallow
     // it in the capture phase and forward ^F to the shell. Returning false here
@@ -350,6 +353,21 @@ export function TerminalView(props: Props) {
         if (e.type === "keydown") {
           e.preventDefault();
           void pasteFromClipboard();
+        }
+        return false;
+      }
+      // Ctrl+Insert: copy the xterm selection as plain text via the native
+      // clipboard (never WebKit's copy, which may carry HTML).
+      if (isLinux() && e.key === "Insert" && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey) {
+        if (e.type === "keydown") {
+          e.preventDefault();
+          const sel = term?.getSelection();
+          if (sel) {
+            api
+              .clipboardWriteText(sel)
+              .then(() => showHud("Copied", "check"))
+              .catch((err) => console.warn("clipboard write failed", err));
+          }
         }
         return false;
       }
@@ -539,6 +557,13 @@ export function TerminalView(props: Props) {
     window.addEventListener("keydown", onCopyKey);
     onCleanup(() => window.removeEventListener("keydown", onCopyKey));
 
+    // Let the window-level copy guard (copyGuard.ts) copy this terminal's
+    // selection when a native copy fires while focus is outside xterm.
+    createEffect(() => {
+      if (!props.active) return;
+      onCleanup(setActiveTerminalSelection(() => term?.getSelection() ?? ""));
+    });
+
     // Middle-click paste (and the Linux double-paste guard): see middlePaste.ts.
     onCleanup(installMiddleClickPaste(host, () => term, () => general().right_click_paste));
 
@@ -690,7 +715,7 @@ export function TerminalView(props: Props) {
         // reset INCLUDES this padding. It then over-allocates ~2 columns, the
         // canvas overflows the .xterm box and paints over the viewport's
         // scrollbar (and the last row can slip under the card edge).
-        style={{ position: "absolute", inset: "0", padding: "10px 8px 8px 12px", "box-sizing": "content-box", background: theme().background }}
+        style={{ position: "absolute", inset: "0", padding: "10px 8px 8px 12px", "box-sizing": "content-box", background: theme().background, "user-select": "none", "-webkit-user-select": "none" }}
         onclick={() => {
           if (props.active && !isSearchOpenFor(props.tab.id)) {
             term?.focus();

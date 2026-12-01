@@ -82,6 +82,7 @@ pub fn run() {
             buttons::buttons_reorder,
             clipboard::clipboard_save_image,
             clipboard::clipboard_write_text,
+            clipboard::clipboard_set_primary,
             clipboard::clipboard_read_text,
             monitor::system_stats,
             monitor::heartbeat,

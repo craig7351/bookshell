@@ -137,6 +137,7 @@ export const api = {
 
   /** Write plain text to the OS clipboard via arboard (avoids WebKitGTK clipboard API hangs). */
   clipboardWriteText: (text: string) => invoke<void>("clipboard_write_text", { text }),
+  clipboardSetPrimary: (text: string) => invoke<void>("clipboard_set_primary", { text }),
 
   /** Read plain text from the OS clipboard. Returns null when empty or image-only. */
   clipboardReadText: () => invoke<string | null>("clipboard_read_text"),

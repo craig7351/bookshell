@@ -9,15 +9,23 @@ use uuid::Uuid;
 // Persistent clipboard worker: holds a Clipboard instance alive so X11 keeps
 // responding to SelectionRequest events. Without this, Clipboard drops at the
 // end of each command → X11 releases ownership → clipboard content is lost.
+enum ClipboardWrite {
+    /// The regular CLIPBOARD selection (Ctrl+C / Ctrl+V).
+    Clipboard(String),
+    /// X11 PRIMARY selection (select-to-copy, middle-click paste). Linux only.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    Primary(String),
+}
+
 struct ClipboardWorker {
-    tx: mpsc::SyncSender<String>,
+    tx: mpsc::SyncSender<ClipboardWrite>,
 }
 
 static CLIPBOARD_WORKER: OnceLock<ClipboardWorker> = OnceLock::new();
 
 fn get_clipboard_worker() -> &'static ClipboardWorker {
     CLIPBOARD_WORKER.get_or_init(|| {
-        let (tx, rx) = mpsc::sync_channel::<String>(4);
+        let (tx, rx) = mpsc::sync_channel::<ClipboardWrite>(4);
         std::thread::Builder::new()
             .name("clipboard-writer".into())
             .spawn(move || {
@@ -28,8 +36,18 @@ fn get_clipboard_worker() -> &'static ClipboardWorker {
                         return;
                     }
                 };
-                while let Ok(text) = rx.recv() {
-                    if let Err(e) = cb.set_text(&text) {
+                while let Ok(msg) = rx.recv() {
+                    let res = match msg {
+                        ClipboardWrite::Clipboard(text) => cb.set_text(&text),
+                        #[cfg(target_os = "linux")]
+                        ClipboardWrite::Primary(text) => {
+                            use arboard::{LinuxClipboardKind, SetExtLinux};
+                            cb.set().clipboard(LinuxClipboardKind::Primary).text(text)
+                        }
+                        #[cfg(not(target_os = "linux"))]
+                        ClipboardWrite::Primary(_) => Ok(()),
+                    };
+                    if let Err(e) = res {
                         log::warn!("clipboard set_text failed: {e}");
                     }
                 }
@@ -46,8 +64,21 @@ fn get_clipboard_worker() -> &'static ClipboardWorker {
 pub fn clipboard_write_text(text: String) -> Result<(), String> {
     get_clipboard_worker()
         .tx
-        .send(text)
+        .send(ClipboardWrite::Clipboard(text))
         .map_err(|e| format!("clipboard write: {e}"))
+}
+
+/// Set the X11 PRIMARY selection to plain text (Linux; no-op elsewhere).
+/// Replaces xterm's own Linux behaviour of selecting the text inside its
+/// helper textarea, which made WebKitGTK publish PRIMARY as text/html
+/// wrapping the whole app's markup — clipboard bridges (Barrier) forwarded
+/// that HTML and apps like Teams pasted it as garbage.
+#[tauri::command]
+pub fn clipboard_set_primary(text: String) -> Result<(), String> {
+    get_clipboard_worker()
+        .tx
+        .send(ClipboardWrite::Primary(text))
+        .map_err(|e| format!("clipboard primary write: {e}"))
 }
 
 /// Read plain text from the system clipboard. Returns None when empty.
