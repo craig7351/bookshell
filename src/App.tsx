@@ -390,6 +390,7 @@ export default function App() {
           password,
           cols: 80,
           rows: 24,
+          x11: conn.x11 ?? false,
         });
       }
     } catch (e) {

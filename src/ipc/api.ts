@@ -39,6 +39,8 @@ export interface Connection {
   serial?: SerialSettings | null;
   color?: string | null;
   icon?: string | null;
+  /** SSH-only: request X11 forwarding (needs a local X server, e.g. VcXsrv). */
+  x11?: boolean;
 }
 
 export interface FsEntry {
@@ -66,7 +68,11 @@ export const api = {
     password: string;
     cols: number;
     rows: number;
+    x11?: boolean;
   }) => invoke<string>("ssh_connect", params),
+
+  /** Null when a local X server is reachable, else a terminal-ready hint. */
+  x11Probe: () => invoke<string | null>("x11_probe"),
 
   sshOpenPty: (parentSessionId: string, cols: number, rows: number) =>
     invoke<string>("ssh_open_pty", { parentSessionId, cols, rows }),

@@ -16,6 +16,7 @@ mod tabs;
 mod telnet;
 mod updater;
 mod webview;
+mod x11;
 
 use dashmap::DashMap;
 use std::sync::Arc;
@@ -60,6 +61,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             ssh::ssh_connect,
+            x11::x11_probe,
             ssh::ssh_open_pty,
             local_pty::local_open_pty,
             serial::serial_list_ports,

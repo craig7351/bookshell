@@ -65,7 +65,9 @@ pub struct Connection {
     #[serde(default)]
     pub color: Option<String>,
     #[serde(default)]
-    pub icon: Option<String>,
+    pub icon: Option<String>,    /// SSH kind only — request X11 forwarding (needs a local X server).
+    #[serde(default)]
+    pub x11: bool,
 }
 
 fn default_port() -> u16 {

@@ -216,6 +216,7 @@ export function TerminalView(props: Props) {
         password: pwPrompt(),
         cols: 80,
         rows: 24,
+        x11: p.x11 ?? false,
       }, true);
       setPwPrompt("");
     } catch (e) {

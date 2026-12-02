@@ -218,7 +218,10 @@ pub enum Cmd {
     Close,
 }
 
-pub struct Client;
+pub struct Client {
+    /// Set when the connection requested X11 forwarding.
+    x11: Option<Arc<crate::x11::X11Ctx>>,
+}
 
 #[async_trait]
 impl client::Handler for Client {
@@ -232,6 +235,22 @@ impl client::Handler for Client {
         // TODO Phase 1: implement known_hosts verification.
         Ok(true)
     }
+
+    async fn server_channel_open_x11(
+        &mut self,
+        channel: russh::Channel<client::Msg>,
+        _originator_address: &str,
+        _originator_port: u32,
+        _session: &mut client::Session,
+    ) -> Result<(), Self::Error> {
+        match &self.x11 {
+            Some(ctx) => {
+                tokio::spawn(crate::x11::handle_channel(ctx.clone(), channel));
+            }
+            None => log::warn!("x11: unsolicited x11 channel from server, dropping"),
+        }
+        Ok(())
+    }
 }
 
 #[tauri::command]
@@ -244,8 +263,12 @@ pub async fn ssh_connect(
     password: String,
     cols: u32,
     rows: u32,
+    x11: Option<bool>,
 ) -> Result<String, String> {
     let session_id = uuid::Uuid::new_v4().to_string();
+    let x11_ctx = x11
+        .unwrap_or(false)
+        .then(|| Arc::new(crate::x11::X11Ctx::new(app.clone(), session_id.clone())));
 
     let config = Arc::new(client::Config {
         // Server idle timeouts (sshd ClientAliveInterval ~5min) drop us long
@@ -258,7 +281,7 @@ pub async fn ssh_connect(
         ..Default::default()
     });
 
-    let mut session = client::connect(config, (host.as_str(), port), Client)
+    let mut session = client::connect(config, (host.as_str(), port), Client { x11: x11_ctx.clone() })
         .await
         .map_err(|e| format!("connect: {}", e))?;
 
@@ -291,6 +314,18 @@ pub async fn ssh_connect(
         )
         .await
         .map_err(|e| format!("request pty: {}", e))?;
+
+    // Must precede the shell request so sshd sets DISPLAY for the shell.
+    // No reply requested: a refusal (X11Forwarding no / no xauth) only means
+    // DISPLAY stays unset remotely, which the user sees in the shell anyway.
+    if let Some(ctx) = &x11_ctx {
+        if let Err(e) = channel
+            .request_x11(false, false, ctx.proto(), ctx.fake_cookie_hex(), 0)
+            .await
+        {
+            log::warn!("x11: request failed: {}", e);
+        }
+    }
 
     channel
         .request_shell(true)

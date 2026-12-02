@@ -129,6 +129,12 @@ export function ConnectionForm(props: { initial: Connection; onClose: () => void
           <SettingsRow label={<label for={`${prefix}-password`}>Password</label>}>
             <input id={`${prefix}-password`} class="bs-input" type="password" style={settingsField()} placeholder="Leave empty to prompt each time" value={draft().password ?? ""} onInput={(e) => update({ password: e.currentTarget.value })} />
           </SettingsRow>
+          <SettingsRow label="X11" hint="Show remote GUI apps (e.g. gedit) locally. Needs a local X server such as VcXsrv, and X11Forwarding yes on the server.">
+            <label style={{ display: "inline-flex", gap: S[1], "align-items": "center" }}>
+              <input type="checkbox" checked={draft().x11 ?? false} onChange={(e) => update({ x11: e.currentTarget.checked })} />
+              Enable X11 forwarding
+            </label>
+          </SettingsRow>
         </Show>
 
         <Show when={draft().kind === "local"}>

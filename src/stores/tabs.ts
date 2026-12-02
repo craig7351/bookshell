@@ -537,6 +537,7 @@ export async function connectTab(
     password: string;
     cols: number;
     rows: number;
+    x11?: boolean;
   },
   restoreMarkedCwd = false,
 ) {
@@ -553,6 +554,11 @@ export async function connectTab(
       closeListeners.get(tabId)?.(reason);
     });
     sessionUnlisteners.set(tabId, [ulData, ulClose]);
+    if (args.x11) {
+      api.x11Probe().then((hint) => {
+        if (hint) dataListeners.get(tabId)?.(new TextEncoder().encode(hint));
+      }).catch(() => {});
+    }
     scheduleStartupCommand(tabId, sid, restoreMarkedCwd ? restoreCwd(tabId, sid) : undefined);
   } catch (e: any) {
     updateTab(tabId, { status: "error", errorMessage: String(e) });
@@ -688,6 +694,7 @@ export async function reconnectTabFromProfile(tabId: string): Promise<boolean> {
     password: profile.password,
     cols: 80,
     rows: 24,
+    x11: profile.x11 ?? false,
   }, true);
   return true;
 }
