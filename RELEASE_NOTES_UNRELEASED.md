@@ -8,3 +8,5 @@
 - **命令按鈕群組**。按鈕可設定群組，再從命令列左側的下拉選單切換，只顯示該群組的按鈕。從 Xshell `.qbl` 匯入的按鈕會以檔名作為群組。
 - **X11 forwarding for SSH.** Enable it on an SSH connection to run remote GUI apps such as `gedit` and see their windows locally. Needs a local X server (on Windows, e.g. VcXsrv) and `X11Forwarding yes` on the server; BOOKSHELL prints an install hint in the terminal when no X server is running.
 - **SSH X11 轉送**。在 SSH 連線勾選後，可在遠端執行 `gedit` 等 GUI 程式並在本機顯示視窗。需要本機 X Server（Windows 可用 VcXsrv）以及伺服器端 `X11Forwarding yes`；偵測不到 X Server 時會在終端顯示安裝提示。
+- **Side terminal fills the right column** when it is the only panel open there in the right-split layout.
+- 右側分欄版面中只開 **Side Terminal** 時，終端會填滿整個右側欄。

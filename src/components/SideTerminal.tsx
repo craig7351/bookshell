@@ -28,7 +28,9 @@ import {
 import { layoutMode, layoutVertical } from "../stores/layout";
 import { activeTabId } from "../stores/tabs";
 
-export function SideTerminalPanel() {
+/** `fill`: right-split only — the side terminal is the column's only panel,
+ *  so it takes the full height instead of its fixed, draggable height. */
+export function SideTerminalPanel(props: { fill?: boolean } = {}) {
   const tabId = () => activeTabId() ?? "";
   const sid = () => sideTermSessionId(tabId());
   const entry = () => sideTermState.entries[tabId()];
@@ -68,23 +70,27 @@ export function SideTerminalPanel() {
   }
 
   // right-split: top drag handle only (App.tsx owns column width).
-  // SideTerminal takes fixed height at the bottom of the right column.
+  // SideTerminal takes fixed height at the bottom of the right column, or
+  // the whole column when it is the only panel there (nothing to resize against).
   if (layoutMode() === "right-split") {
     return (
       <>
-        <div
-          class="bs-resize"
-          data-axis="row"
-          data-dragging={dragging() ? "true" : "false"}
-          onMouseDown={startDrag}
-          style={gapHandle}
-          title="Drag to resize"
-        />
+        <Show when={!props.fill}>
+          <div
+            class="bs-resize"
+            data-axis="row"
+            data-dragging={dragging() ? "true" : "false"}
+            onMouseDown={startDrag}
+            style={gapHandle}
+            title="Drag to resize"
+          />
+        </Show>
         <div
           style={{
             ...panelCard(C.bg2),
-            height: `${sideTermHeight()}px`,
-            "flex-shrink": "0",
+            ...(props.fill
+              ? { flex: "1", "min-height": "0" }
+              : { height: `${sideTermHeight()}px`, "flex-shrink": "0" }),
             position: "relative",
           }}
         >

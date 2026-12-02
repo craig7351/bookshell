@@ -685,7 +685,7 @@ export default function App() {
                   {(tab) => <NotePanel tab={tab} onClose={() => setNoteOpen(false)} />}
                 </Show>
                 <Show when={shellTabId() && isSideTermOpen(shellTabId()!)}>
-                  <SideTerminalPanel />
+                  <SideTerminalPanel fill={!isGitOpen(shellTabId()!) && !filesOpen() && !noteTab()} />
                 </Show>
               </div>
             </Show>
