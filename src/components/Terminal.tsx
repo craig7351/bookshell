@@ -8,6 +8,7 @@ import { Icon, type IconName } from "../icons";
 import { CloseGlyph } from "./CloseX";
 import { Terminal } from "@xterm/xterm";
 import { WebglAddon } from "@xterm/addon-webgl";
+import { forgetWebgl, touchWebgl } from "./webglPool";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
@@ -56,6 +57,9 @@ interface HudMsg {
  *  asks for, expressed as two timers so the exit is a real transition. */
 const HUD_HOLD_MS = 1600;
 const HUD_FADE_MS = 200;
+/** Longer than the tab cross-fade (--dur-1), so the outgoing tab finishes
+ *  fading before it is parked. */
+const PARK_DELAY_MS = 200;
 
 /** Activity rail sampling. The PTY callback only stamps a plain variable; this
  *  interval is the ONLY thing allowed to touch a signal, at 4Hz (xterm rule 6),
@@ -70,15 +74,23 @@ export function TerminalView(props: Props) {
   /** Set by onCleanup so deferred work (the WebGL retry timer) can bail out
    *  instead of touching a disposed terminal. */
   let termDisposed = false;
-  // WebGL renderer, ACTIVE TAB ONLY. Chromium caps a page at 16 live WebGL
-  // contexts and evicts the oldest past that, so one context per open tab
-  // (20+ tabs is normal here) guarantees a churn of context-loss events at
-  // start-up and on every new tab — which is what the "context lost again"
-  // diagnostics were. Hidden tabs are not painted, so they run on the DOM
-  // renderer and get a fresh context the moment they come to the front.
+  // WebGL renderer. Chromium/WebKit cap a page at 16 live WebGL contexts and
+  // evict the oldest past that, so one context per open tab (20+ tabs is
+  // normal here) would churn context-loss events — the old rule was "active
+  // tab only". But tearing the context down on every switch is what made
+  // switching tabs stutter, so a terminal now keeps its renderer when it goes
+  // to the back and webglPool.ts releases the surplus (tabs farthest from the
+  // active one) after the switch has painted.
   let webgl: WebglAddon | undefined;
   let webglRetried = false;
   const unmountWebgl = () => {
+    forgetWebgl(props.tab.id);
+    webgl?.dispose();
+    webgl = undefined;
+  };
+  /** Pool eviction: only release a renderer that is not on screen. */
+  const releaseWebgl = () => {
+    if (props.active) return;
     webgl?.dispose();
     webgl = undefined;
   };
@@ -91,7 +103,10 @@ export function TerminalView(props: Props) {
         // renderer, give the driver a second, and try once more; a second
         // loss means the GPU path is unusable for this session.
         addon.dispose();
-        if (webgl === addon) webgl = undefined;
+        if (webgl === addon) {
+          webgl = undefined;
+          forgetWebgl(props.tab.id);
+        }
         if (webglRetried) {
           console.warn("WebGL context lost twice — terminal stays on the DOM renderer");
           return;
@@ -609,9 +624,26 @@ export function TerminalView(props: Props) {
   });
 
   // GPU renderer follows the active tab (see the note at `webgl` above).
+  // Going to the back keeps the renderer; the pool releases old ones later.
   createEffect(() => {
-    if (props.active) mountWebgl();
-    else unmountWebgl();
+    if (!props.active) return;
+    mountWebgl();
+    if (webgl) touchWebgl(props.tab.id, releaseWebgl);
+  });
+
+  // A tab that has gone to the back (and finished fading out) is "parked":
+  // `content-visibility: hidden` lets the engine skip its subtree in style,
+  // layout and paint, and xterm's IntersectionObserver pauses its renderer.
+  // Without this every hidden terminal still on the DOM renderer (thousands
+  // of row spans) was restyled on each tab switch.
+  const [parked, setParked] = createSignal(!props.active);
+  createEffect(() => {
+    if (props.active) {
+      setParked(false);
+      return;
+    }
+    const t = window.setTimeout(() => setParked(true), PARK_DELAY_MS);
+    onCleanup(() => clearTimeout(t));
   });
 
   // Refit when activated
@@ -696,6 +728,7 @@ export function TerminalView(props: Props) {
           ? `opacity ${M.d1} ${M.ease}`
           : `opacity ${M.d1} ${M.ease}, visibility 0s linear ${M.d1}`,
         "pointer-events": props.active ? "auto" : "none",
+        "content-visibility": parked() ? "hidden" : "visible",
         // The terminal card. App.tsx has no per-tab wrapper to round, so the
         // radius lives here and clips every overlay this component stacks on
         // top. Background must match the active terminal theme exactly
