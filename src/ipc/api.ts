@@ -387,6 +387,7 @@ export interface GeneralSettings {
   tab_position: TabPosition;
   ai_alerts: boolean;
   right_click_paste: boolean;
+  webgl_max_live: number;
 }
 
 export type TabPosition = "left" | "top";

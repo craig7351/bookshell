@@ -17,6 +17,7 @@ const defaults: GeneralSettings = {
   tab_position: "left",
   ai_alerts: true,
   right_click_paste: false,
+  webgl_max_live: 12,
 };
 
 const [general, setGeneral] = createSignal<GeneralSettings>(defaults);

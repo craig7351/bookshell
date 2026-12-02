@@ -175,6 +175,20 @@ function GeneralPane() {
             style={field("120px")}
           />
         </SettingsRow>
+        <SettingsRow
+          label="GPU renderers"
+          hint="Terminals that keep a WebGL renderer in the background (1-14). Higher = smoother tab switching, more GPU memory; browsers cap a page at about 16. Applies on the next tab switch."
+        >
+          <select
+            class="bs-input"
+            onChange={(e) => updateGeneral({ webgl_max_live: parseInt(e.currentTarget.value) })}
+            style={field("80px")}
+          >
+            <For each={Array.from({ length: 14 }, (_, i) => i + 1)}>
+              {(n) => <option value={n} selected={general().webgl_max_live === n}>{n}</option>}
+            </For>
+          </select>
+        </SettingsRow>
       </SettingsGroup>
 
       <SettingsGroup label="Mouse">

@@ -33,6 +33,10 @@ pub struct GeneralSettings {
     /// opening the context menu.
     #[serde(default)]
     pub right_click_paste: bool,
+    /// Max terminals that keep a live WebGL renderer while in the background.
+    /// Browsers cap a page at ~16 WebGL contexts, so keep this below that.
+    #[serde(default = "default_webgl_max_live")]
+    pub webgl_max_live: u32,
 }
 
 impl Default for GeneralSettings {
@@ -49,6 +53,7 @@ impl Default for GeneralSettings {
             tab_position: default_tab_position(),
             ai_alerts: true,
             right_click_paste: false,
+            webgl_max_live: default_webgl_max_live(),
         }
     }
 }
@@ -64,6 +69,9 @@ fn default_side_font_size() -> u32 {
 }
 fn default_git_poll_secs() -> u32 {
     5
+}
+fn default_webgl_max_live() -> u32 {
+    12
 }
 fn default_true() -> bool {
     true
@@ -123,6 +131,7 @@ mod tests {
             "scrollback = 12000\nfont_size = 17\nside_font_size = 12\ngit_poll_secs = 9\n",
         )
         .unwrap();
+        assert_eq!(settings.webgl_max_live, 12);
         assert_eq!(settings.terminal_font_family, None);
         assert_eq!(settings.terminal_palette, None);
         assert_eq!(settings.terminal_foreground, None);

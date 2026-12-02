@@ -1,3 +1,4 @@
+import { general } from "../stores/general";
 import { activeTabId, tabs } from "../stores/tabs";
 
 /**
@@ -7,7 +8,7 @@ import { activeTabId, tabs } from "../stores/tabs";
  * rebuilds the whole viewport synchronously (~75 ms on an Ivy Bridge iGPU),
  * and that used to happen on every tab switch, in the very frame that shows
  * the new tab — the visible hitch on Shift+↑/↓. Now a terminal keeps its
- * renderer when it goes to the back. Only when more than `MAX_LIVE` tabs hold
+ * renderer when it goes to the back. Only when more than the configured maximum (default 12) tabs hold
  * one is the surplus released, after the switch has painted, choosing the
  * tabs farthest from the active one in tab order: Shift+↑/↓ walks the tab
  * ring, so the neighbours are what must stay warm (plain LRU would evict
@@ -17,7 +18,10 @@ import { activeTabId, tabs } from "../stores/tabs";
  * room for the side terminal, so the engine never has to evict a context
  * itself (which surfaces as a context-loss event).
  */
-const MAX_LIVE = 12;
+const DEFAULT_MAX_LIVE = 12;
+/** Configurable in Settings > General; clamped so a hand-edited value cannot
+ *  reach the browser's own context limit. */
+const maxLive = () => Math.max(1, Math.min(14, general().webgl_max_live ?? DEFAULT_MAX_LIVE));
 const EVICT_DELAY_MS = 400;
 
 /** Tab id → drops that tab's WebGL renderer. */
@@ -27,7 +31,7 @@ let evictTimer: number | undefined;
 /** Register `tabId` as holding a live WebGL renderer. */
 export function touchWebgl(tabId: string, release: () => void): void {
   live.set(tabId, release);
-  if (live.size > MAX_LIVE && evictTimer === undefined) {
+  if (live.size > maxLive() && evictTimer === undefined) {
     evictTimer = window.setTimeout(evict, EVICT_DELAY_MS);
   }
 }
@@ -39,7 +43,7 @@ export function forgetWebgl(tabId: string): void {
 
 function evict() {
   evictTimer = undefined;
-  if (live.size <= MAX_LIVE) return;
+  if (live.size <= maxLive()) return;
   const order = tabs().map((t) => t.id);
   const n = order.length;
   const at = order.indexOf(activeTabId() ?? "");
@@ -52,7 +56,7 @@ function evict() {
   const victims = [...live.keys()]
     .filter((id) => id !== activeTabId())
     .sort((a, b) => distance(b) - distance(a))
-    .slice(0, live.size - MAX_LIVE);
+    .slice(0, live.size - maxLive());
   for (const id of victims) {
     const release = live.get(id);
     live.delete(id);
