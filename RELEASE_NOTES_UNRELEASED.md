@@ -8,5 +8,7 @@
 - **命令按鈕群組**。按鈕可設定群組，再從命令列左側的下拉選單切換，只顯示該群組的按鈕。從 Xshell `.qbl` 匯入的按鈕會以檔名作為群組。
 - **X11 forwarding for SSH.** Enable it on an SSH connection to run remote GUI apps such as `gedit` and see their windows locally. Needs a local X server (on Windows, e.g. VcXsrv) and `X11Forwarding yes` on the server; BOOKSHELL prints an install hint in the terminal when no X server is running.
 - **SSH X11 轉送**。在 SSH 連線勾選後，可在遠端執行 `gedit` 等 GUI 程式並在本機顯示視窗。需要本機 X Server（Windows 可用 VcXsrv）以及伺服器端 `X11Forwarding yes`；偵測不到 X Server 時會在終端顯示安裝提示。
+- **X11 GTK apps open locally.** With X11 forwarding on, BOOKSHELL sets `GDK_BACKEND=x11` in the remote shell after login, so GTK apps such as `meld` show up on your screen instead of on the remote machine's desktop (Wayland) session.
+- **X11 下的 GTK 程式會顯示在本機**。開啟 X11 轉送時，BOOKSHELL 會在登入後於遠端 shell 設定 `GDK_BACKEND=x11`，讓 `meld` 等 GTK 程式顯示在本機，而不是開在遠端桌面（Wayland）上。
 - **Side terminal fills the right column** when it is the only panel open there in the right-split layout.
 - 右側分欄版面中只開 **Side Terminal** 時，終端會填滿整個右側欄。

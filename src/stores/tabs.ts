@@ -546,7 +546,11 @@ export async function connectTab(
     const sid = await api.sshConnect(args);
     updateTab(tabId, { status: "connected", sessionId: sid });
 
+    const output = { first: 0, last: 0 };
     const ulData = await api.onSshData(sid, (bytes) => {
+      const now = Date.now();
+      if (!output.first) output.first = now;
+      output.last = now;
       dataListeners.get(tabId)?.(bytes);
     });
     const ulClose = await api.onSshClose(sid, (reason) => {
@@ -559,10 +563,36 @@ export async function connectTab(
         if (hint) dataListeners.get(tabId)?.(new TextEncoder().encode(hint));
       }).catch(() => {});
     }
-    scheduleStartupCommand(tabId, sid, restoreMarkedCwd ? restoreCwd(tabId, sid) : undefined);
+    const x11Ready = args.x11 ? exportX11Env(tabId, sid, output) : Promise.resolve();
+    scheduleStartupCommand(
+      tabId,
+      sid,
+      restoreMarkedCwd ? x11Ready.then(() => restoreCwd(tabId, sid)) : x11Ready,
+    );
   } catch (e: any) {
     updateTab(tabId, { status: "error", errorMessage: String(e) });
     throw e;
+  }
+}
+
+/** With X11 forwarding on, make GTK apps use the forwarded DISPLAY. A remote
+ *  user logged into a GNOME desktop leaves $XDG_RUNTIME_DIR/wayland-0 behind,
+ *  and GTK prefers it over DISPLAY — the window then opens on the remote's own
+ *  screen. sshd normally rejects env requests (AcceptEnv LANG LC_*), so the
+ *  export is typed into the shell once the first prompt has settled. The
+ *  leading space keeps it out of history; the printf erases the echoed line. */
+async function exportX11Env(tabId: string, sessionId: string, output: { first: number; last: number }) {
+  const start = Date.now();
+  while (Date.now() - start < 5000) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (output.first && Date.now() - output.last >= 400) break;
+  }
+  const tab = state.tabs.find((t) => t.id === tabId);
+  if (!tab || tab.sessionId !== sessionId || tab.status !== "connected") return;
+  try {
+    await api.sshWrite(sessionId, " export GDK_BACKEND=x11; printf '\\033[1A\\033[2K'\r");
+  } catch (e) {
+    console.warn("x11 env export", e);
   }
 }
 
