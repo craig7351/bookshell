@@ -12,3 +12,5 @@
 - **X11 下的 GTK 程式會顯示在本機**。開啟 X11 轉送時，BOOKSHELL 會在登入後於遠端 shell 設定 `GDK_BACKEND=x11`，讓 `meld` 等 GTK 程式顯示在本機，而不是開在遠端桌面（Wayland）上。
 - **Side terminal fills the right column** when it is the only panel open there in the right-split layout.
 - 右側分欄版面中只開 **Side Terminal** 時，終端會填滿整個右側欄。
+- **Right-click copy on Linux pastes as plain text.** Right-clicking a terminal selection no longer puts the app's HTML on the X11 PRIMARY selection, so text synced through Barrier pastes correctly into apps such as Teams.
+- Linux 上**右鍵複製會以純文字貼上**。在終端選取文字後按右鍵，不再把 app 的 HTML 放進 X11 PRIMARY，經由 Barrier 同步後貼到 Teams 等程式的文字會正確。
