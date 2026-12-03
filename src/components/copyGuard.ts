@@ -14,7 +14,8 @@ import { isLinux } from "../stores/connections";
  * garbage.
  *
  * This window-level listener runs after xterm's own copy handler (which
- * already writes plain text and calls preventDefault). For every other copy
+ * already writes plain text and calls preventDefault; that text is re-written
+ * natively so the clipboard owner is always the same). For every other copy
  * it cancels the native action and writes plain text through the same native
  * clipboard path the rest of the app uses:
  *   1. a selection inside an <input>/<textarea> (settings fields etc.);
@@ -59,7 +60,14 @@ function panelSelection(): string {
 }
 
 function onCopy(e: ClipboardEvent) {
-  if (e.defaultPrevented) return;
+  if (e.defaultPrevented) {
+    // xterm's own copy handler (e.g. the native right-click menu's "Copy")
+    // already put plain text on WebKit's clipboard. Re-publish it natively so
+    // CLIPBOARD has the same owner and flavours as every other copy path.
+    const text = e.clipboardData?.getData("text/plain");
+    if (text) api.clipboardWriteText(text).catch((err) => console.warn("clipboard write failed", err));
+    return;
+  }
   e.preventDefault();
   const text =
     fieldSelection(document.activeElement) ??
@@ -95,4 +103,22 @@ export function installPlainPrimarySelection(term: import("@xterm/xterm").Termin
     if (!text) return;
     api.clipboardSetPrimary(text).catch((err) => console.warn("primary selection write failed", err));
   };
+
+  // Right-click goes through the same textarea trick: xterm's contextmenu
+  // handler copies the selection into its helper textarea and select()s it so
+  // the native menu's "Copy" works, and WebKitGTK grabs PRIMARY with the
+  // whole-app HTML again. This listener is added after xterm's on the same
+  // element, so it runs right after; once WebKit has claimed PRIMARY, take it
+  // back with the plain text.
+  term.element?.addEventListener("contextmenu", () => {
+    const text = term.getSelection();
+    if (!text) return;
+    window.setTimeout(() => {
+      api.clipboardSetPrimary(text).catch((err) => console.warn("primary selection write failed", err));
+    }, PRIMARY_RECLAIM_DELAY_MS);
+  });
 }
+
+/** Long enough for WebKit to have published its own PRIMARY selection after
+ *  the helper textarea's select(), so the native write lands last. */
+const PRIMARY_RECLAIM_DELAY_MS = 50;
