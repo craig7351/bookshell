@@ -1,5 +1,5 @@
 import type { IDisposable, Terminal } from "@xterm/xterm";
-import { aiAttention, aiFinished, aiForget, aiPresence, aiWorking } from "../stores/aiStatus";
+import { aiAttention, aiFinished, aiForget, aiPresence, aiSessionName, aiWorking } from "../stores/aiStatus";
 
 /**
  * Title prefixes that mean "an agent is working". Claude Code animates its
@@ -9,6 +9,14 @@ import { aiAttention, aiFinished, aiForget, aiPresence, aiWorking } from "../sto
 const WORKING_TITLE = /^\s*[\u25D0-\u25D3\u2800-\u28FF]/;
 /** Working prefixes plus Claude Code's idle 2733: an agent session is open. */
 const SESSION_TITLE = /^\s*[\u25D0-\u25D3\u2733\u2800-\u28FF]/;
+/** The status glyph(s) and the space after them, stripped to get the name. */
+const SESSION_PREFIX = /^\s*[\u25D0-\u25D3\u2733\u2800-\u28FF\uFE0F]+\s*/;
+
+/** The session name in an agent title, e.g. "✳ Fix login bug" → "Fix login bug". */
+export function sessionNameFromTitle(title: string): string | undefined {
+  if (!SESSION_TITLE.test(title)) return undefined;
+  return title.replace(SESSION_PREFIX, "").trim() || undefined;
+}
 
 /**
  * Watch one terminal for AI-agent signals. Everything here is in-band (escape
@@ -35,6 +43,7 @@ export function registerAiSignals(term: Terminal, tabId: string): IDisposable {
   const disposables: IDisposable[] = [
     term.onTitleChange((title) => {
       aiPresence(tabId, SESSION_TITLE.test(title));
+      aiSessionName(tabId, sessionNameFromTitle(title));
       setTitleWorking(WORKING_TITLE.test(title));
     }),
     term.onBell(() => aiAttention(tabId)),

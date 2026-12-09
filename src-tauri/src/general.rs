@@ -25,6 +25,10 @@ pub struct GeneralSettings {
     /// Where the tab strip lives: "left" (vertical sidebar) or "top" (in the header).
     #[serde(default = "default_tab_position")]
     pub tab_position: String,
+    /// Sidebar tabs show a second line: the AI session name when an agent is
+    /// running in the tab, else the marked cwd, else the connection.
+    #[serde(default)]
+    pub tab_two_line: bool,
     /// Flash the taskbar when an AI tab finishes or needs attention while the
     /// window is in the background.
     #[serde(default = "default_true")]
@@ -51,6 +55,7 @@ impl Default for GeneralSettings {
             terminal_foreground: None,
             terminal_background: None,
             tab_position: default_tab_position(),
+            tab_two_line: false,
             ai_alerts: true,
             right_click_paste: false,
             webgl_max_live: default_webgl_max_live(),
@@ -132,6 +137,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(settings.webgl_max_live, 12);
+        assert!(!settings.tab_two_line);
         assert_eq!(settings.terminal_font_family, None);
         assert_eq!(settings.terminal_palette, None);
         assert_eq!(settings.terminal_foreground, None);

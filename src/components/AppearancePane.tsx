@@ -111,6 +111,10 @@ export function AppearancePane() {
     setLayoutError(!(await updateGeneral({ tab_position: value })));
   }
 
+  async function changeTabRows(twoLine: boolean) {
+    setLayoutError(!(await updateGeneral({ tab_two_line: twoLine })));
+  }
+
   return (
     <form onSubmit={apply} style={{ display: "flex", "flex-direction": "column", gap: S[4], "min-width": 0 }}>
       <SettingsGroup label="Layout">
@@ -125,8 +129,25 @@ export function AppearancePane() {
             <option value="top" selected={general().tab_position === "top"}>Top (header)</option>
           </select>
         </SettingsRow>
+        <SettingsRow
+          label={<label for="appearance-tab-rows">Tab rows</label>}
+          hint={general().tab_position === "top"
+            ? "Left sidebar only."
+            : "Two lines show the AI session name, else the cwd or connection."}
+        >
+          <select
+            id="appearance-tab-rows"
+            class="bs-input"
+            disabled={general().tab_position === "top"}
+            onChange={(event) => void changeTabRows(event.currentTarget.value === "two")}
+            style={settingsField("200px")}
+          >
+            <option value="one" selected={!general().tab_two_line}>Single line</option>
+            <option value="two" selected={general().tab_two_line}>Two lines</option>
+          </select>
+        </SettingsRow>
         <Show when={layoutError()}>
-          <div role="alert"><Notice tone="error">Could not save tab position. Try again.</Notice></div>
+          <div role="alert"><Notice tone="error">Could not save the tab layout. Try again.</Notice></div>
         </Show>
       </SettingsGroup>
 

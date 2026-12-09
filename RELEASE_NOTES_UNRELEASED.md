@@ -14,3 +14,5 @@
 - 右側分欄版面中只開 **Side Terminal** 時，終端會填滿整個右側欄。
 - **Right-click copy on Linux pastes as plain text.** Right-clicking a terminal selection no longer puts the app's HTML on the X11 PRIMARY selection, so text synced through Barrier pastes correctly into apps such as Teams.
 - Linux 上**右鍵複製會以純文字貼上**。在終端選取文字後按右鍵，不再把 app 的 HTML 放進 X11 PRIMARY，經由 Barrier 同步後貼到 Teams 等程式的文字會正確。
+- **Two-line tabs.** In the left sidebar, choose *Tab rows → Two lines* in Settings → Appearance (or right-click the empty part of the tab list). Each tab gets a second line: the AI session name while an agent such as Claude Code runs in it, otherwise the marked cwd, otherwise the connection (`user@host`).
+- **兩行分頁模式**。左側分頁欄可在「設定 → Appearance → Tab rows」選擇 *Two lines*（或在分頁清單空白處按右鍵切換）。每個分頁多一行：分頁中有 Claude Code 等 AI 工作階段時顯示 session 名稱，否則顯示標記的 cwd，再否則顯示連線（`user@host`）。

@@ -23,6 +23,7 @@ import {
   setTabColor,
   setTabIcon,
   supportsShellTools,
+  tabConnectionKind,
   tabs,
   toggleGroupCollapsed,
   toggleTabPassthrough,
@@ -31,7 +32,9 @@ import {
   type TabGroup,
 } from "../stores/tabs";
 import { ContextMenu, type MenuItem } from "./ContextMenu";
-import { aiStateOf, type AiState } from "../stores/aiStatus";
+import { aiSessionNameOf, aiStateOf, type AiState } from "../stores/aiStatus";
+import { general, updateGeneral } from "../stores/general";
+import { connections } from "../stores/connections";
 import { AiBadge } from "./ui/AiBadge";
 import { StartupCommandDialog } from "./StartupCommandDialog";
 
@@ -69,6 +72,25 @@ function shortCwd(p: string): string {
   return "…" + p.slice(p.length - 27);
 }
 
+/** Where a tab connects, for the second line when nothing better is known. */
+function connectionSummary(t: Tab): string | undefined {
+  const c = connections().find((connection) => connection.id === t.connectionId);
+  if (!c) return tabConnectionKind(t) === "local" ? "local shell" : undefined;
+  switch (c.kind) {
+    case "ssh":
+      return `${c.user ? `${c.user}@` : ""}${c.host}${c.port && c.port !== 22 ? `:${c.port}` : ""}`;
+    case "telnet":
+      return `telnet ${c.host}${c.port && c.port !== 23 ? `:${c.port}` : ""}`;
+    case "local":
+      return c.shell || "local shell";
+    case "serial":
+      return c.serial ? `${c.serial.port} @ ${c.serial.baud_rate}` : "serial";
+  }
+}
+
+/** What a sidebar tab shows under its name, if anything. */
+type SecondLine = { kind: "ai" | "cwd" | "conn"; text: string };
+
 type DragSource = { kind: "tab" | "group"; id: string };
 type DropEdge = "before" | "after";
 
@@ -90,6 +112,10 @@ type Row =
 
 export function TabBar(props: Props) {
   const horiz = props.orientation === "horizontal";
+  /** Two-line mode: every sidebar tab is two lines tall, the second naming
+   *  the AI session, else the marked cwd, else the connection. */
+  const twoLine = () => !horiz && general().tab_two_line;
+  const [barMenu, setBarMenu] = createSignal<{ x: number; y: number } | null>(null);
   const [menu, setMenu] = createSignal<{ x: number; y: number; tab: Tab } | null>(null);
   const [groupMenu, setGroupMenu] = createSignal<{ x: number; y: number; group: TabGroup } | null>(null);
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
@@ -252,6 +278,46 @@ export function TabBar(props: Props) {
     setMenu({ x: e.clientX, y: e.clientY, tab });
   }
 
+  function openBarMenu(e: MouseEvent) {
+    e.preventDefault();
+    setBarMenu({ x: e.clientX, y: e.clientY });
+  }
+
+  function buildBarMenu(): MenuItem[] {
+    return [
+      {
+        icon: "rows-2",
+        label: "Two-line tabs",
+        sublabel: "Show the AI session name under the tab name",
+        checked: general().tab_two_line,
+        onClick: () => void updateGeneral({ tab_two_line: !general().tab_two_line }),
+      },
+    ];
+  }
+
+  function secondLine(t: Tab): SecondLine | null {
+    if (horiz) return null;
+    if (twoLine()) {
+      const name = aiSessionNameOf(t.id);
+      if (name) return { kind: "ai", text: name };
+    }
+    if (t.cwd) return { kind: "cwd", text: shortCwd(t.cwd) };
+    if (twoLine()) {
+      const conn = connectionSummary(t);
+      if (conn) return { kind: "conn", text: conn };
+    }
+    return null;
+  }
+
+  function tabTooltip(t: Tab): string {
+    if (t.errorMessage) return t.errorMessage;
+    const lines = [t.name];
+    const session = aiSessionNameOf(t.id);
+    if (session) lines.push(`AI: ${session}`);
+    if (t.cwd) lines.push(`cwd: ${t.cwd}`);
+    return lines.join("\n");
+  }
+
   function openGroupMenu(e: MouseEvent, group: TabGroup) {
     e.preventDefault();
     e.stopPropagation();
@@ -390,7 +456,9 @@ export function TabBar(props: Props) {
         style={{
           ...rowStyle,
           ...(horiz ? hTabStyle : {}),
-          height: horiz ? H.roomy : t.cwd ? "40px" : H.row,
+          // Two-line mode keeps every row 40px so the list never shifts
+          // as an agent starts or ends.
+          height: horiz ? H.roomy : twoLine() || secondLine(t) ? "40px" : H.row,
           // Give the rename field room; a horizontal tab otherwise hugs its name.
           "min-width": horiz && renamingId() === t.id ? "140px" : undefined,
           // Background and foreground are class-driven; only slots go inline.
@@ -410,7 +478,7 @@ export function TabBar(props: Props) {
               : "none",
           opacity: dragging()?.kind === "tab" && dragging()?.id === t.id ? 0.35 : 1,
         }}
-        title={t.errorMessage ?? (horiz && t.cwd ? `${t.name}\n${t.cwd}` : t.name)}
+        title={tabTooltip(t)}
       >
         <Show when={isBefore()}>
           <div style={horiz ? vDropBarStyle : dropBarStyle} />
@@ -482,8 +550,25 @@ export function TabBar(props: Props) {
           </div>
         </div>
         {/* Horizontal tabs are one line; the cwd moves into the tooltip. */}
-        <Show when={t.cwd && !horiz}>
-          <div style={cwdRowStyle}>{shortCwd(t.cwd!)}</div>
+        <Show when={secondLine(t)}>
+          {(line) => (
+            <Show
+              when={line().kind === "ai"}
+              fallback={<div style={cwdRowStyle}>{line().text}</div>}
+            >
+              <div
+                style={{
+                  ...aiRowStyle,
+                  color: aiStateOf(t.id) === "attention" ? C.yellow : C.text2,
+                }}
+              >
+                <span style={aiRowIconStyle}>
+                  <Icon name="bot" size={12} />
+                </span>
+                <span style={aiRowTextStyle}>{line().text}</span>
+              </div>
+            </Show>
+          )}
         </Show>
       </div>
     );
@@ -607,6 +692,16 @@ export function TabBar(props: Props) {
             y={m().y}
             items={buildMenu(m().tab)}
             onClose={() => setMenu(null)}
+          />
+        )}
+      </Show>
+      <Show when={barMenu()}>
+        {(m) => (
+          <ContextMenu
+            x={m().x}
+            y={m().y}
+            items={buildBarMenu()}
+            onClose={() => setBarMenu(null)}
           />
         )}
       </Show>
@@ -734,7 +829,7 @@ export function TabBar(props: Props) {
   return (
     <div style={{ display: "flex", width: `${tabBarWidth()}px`, "flex-shrink": 0 }}>
       <div style={columnStyle}>
-        <div class="bs-scroll-fade" style={scrollStyle}>
+        <div class="bs-scroll-fade" style={scrollStyle} onContextMenu={openBarMenu}>
           {renderRows()}
           <div data-tab-slot="__end__" style={{ ...endSlotStyle, "flex-grow": dragging()?.kind === "group" ? 1 : 0 }}>
             <Show when={dropIntent()?.kind === "end" && dragging()}>
@@ -950,6 +1045,31 @@ const cwdRowStyle = {
   "text-overflow": "ellipsis",
   "padding-left": "22px",
   "line-height": "12px",
+} as const;
+
+/** Second line naming the AI session: sans text, a bot glyph in the slot
+ *  where the cwd line starts. */
+const aiRowStyle = {
+  ...T[10],
+  display: "flex",
+  "align-items": "center",
+  gap: S[1],
+  "padding-left": "22px",
+  "line-height": "12px",
+  "min-width": 0,
+} as const;
+
+const aiRowIconStyle = {
+  display: "flex",
+  "flex-shrink": 0,
+  color: C.purple,
+} as const;
+
+const aiRowTextStyle = {
+  "white-space": "nowrap",
+  overflow: "hidden",
+  "text-overflow": "ellipsis",
+  "min-width": 0,
 } as const;
 
 const groupNameStyle = {
