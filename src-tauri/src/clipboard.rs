@@ -82,7 +82,13 @@ pub fn clipboard_set_primary(text: String) -> Result<(), String> {
 }
 
 /// Read plain text from the system clipboard. Returns None when empty.
-#[tauri::command]
+///
+/// Reads run off the main thread (`async`). A plain sync command runs on the
+/// GTK main loop, and when this process itself owns CLIPBOARD (WebKit wrote
+/// it) the X11 owner that has to answer arboard's request is that same, now
+/// blocked, main loop: every read waited out arboard's timeout and froze the
+/// whole UI for seconds per paste, then pasted nothing.
+#[tauri::command(async)]
 pub fn clipboard_read_text() -> Result<Option<String>, String> {
     let mut cb = Clipboard::new().map_err(|e| format!("clipboard open: {e}"))?;
     match cb.get_text() {
@@ -94,8 +100,9 @@ pub fn clipboard_read_text() -> Result<Option<String>, String> {
 /// Read the system clipboard. If it contains a usable image and no text takes
 /// priority, encode it as PNG into the OS temp dir and return the absolute
 /// path. If the clipboard holds text (even alongside an image), return None
-/// so the caller can fall back to a normal text paste.
-#[tauri::command]
+/// so the caller can fall back to a normal text paste. Runs off the main
+/// thread for the same reason as `clipboard_read_text`.
+#[tauri::command(async)]
 pub fn clipboard_save_image() -> Result<Option<String>, String> {
     let mut cb = Clipboard::new().map_err(|e| format!("clipboard open: {e}"))?;
 
