@@ -391,6 +391,8 @@ export interface GeneralSettings {
   terminal_foreground: string | null;
   terminal_background: string | null;
   tab_position: TabPosition;
+  /** Sidebar tabs show a second line (AI session name / cwd / connection). */
+  tab_two_line: boolean;
   ai_alerts: boolean;
   right_click_paste: boolean;
   webgl_max_live: number;

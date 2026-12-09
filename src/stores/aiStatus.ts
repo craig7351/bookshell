@@ -34,6 +34,18 @@ export function aiPresence(tabId: string, on: boolean) {
   if (aiPresent(tabId) !== on) setPresent(tabId, on ? true : undefined);
 }
 
+/** The agent session's name: its window title minus the status glyph (Claude
+ *  Code titles a session with a summary of the task). Set while a session is
+ *  open; the store skips equal writes, so a spinner repainting the title every
+ *  second does not re-render anything. */
+const [sessionName, setSessionName] = createStore<Record<string, string | undefined>>({});
+
+export const aiSessionNameOf = (tabId: string): string | undefined => sessionName[tabId];
+
+export function aiSessionName(tabId: string, name: string | undefined) {
+  setSessionName(tabId, name || undefined);
+}
+
 const [windowFocused, setWindowFocused] = createSignal(document.hasFocus());
 window.addEventListener("focus", () => setWindowFocused(true));
 window.addEventListener("blur", () => setWindowFocused(false));
@@ -85,4 +97,5 @@ export function aiAttention(tabId: string) {
 export function aiForget(tabId: string) {
   setAi(tabId, undefined);
   setPresent(tabId, undefined);
+  setSessionName(tabId, undefined);
 }
