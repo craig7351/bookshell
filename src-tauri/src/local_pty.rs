@@ -30,6 +30,52 @@ fn expand_tilde<S: AsRef<str>>(s: S) -> String {
     s.to_string()
 }
 
+/// Whether to start the shell as a login shell. Apps launched from Finder get a
+/// bare PATH, so (like Terminal.app) let the shell read the login profile. Only
+/// for a plain shell with no arguments: custom commands run as the user typed.
+#[cfg(any(target_os = "macos", test))]
+fn wants_login_flag(program: &str, args: &[String]) -> bool {
+    let name = program.rsplit('/').next().unwrap_or(program);
+    args.is_empty() && matches!(name, "zsh" | "bash" | "fish")
+}
+
+/// UTF-8 `LANG` for an AppleLocale value such as `zh_TW` or
+/// `zh-Hant_TW@calendar=roc`, falling back when the system has no such locale.
+#[cfg(any(target_os = "macos", test))]
+fn utf8_lang(apple_locale: &str, exists: impl Fn(&str) -> bool) -> String {
+    let base = apple_locale.trim().split('@').next().unwrap_or("");
+    let mut parts = base.split(['_', '-']);
+    let lang = parts.next().unwrap_or("");
+    let region = parts.last().unwrap_or("");
+    let candidate = format!("{lang}_{region}.UTF-8");
+    if !lang.is_empty() && !region.is_empty() && exists(&candidate) {
+        candidate
+    } else {
+        "en_US.UTF-8".to_string()
+    }
+}
+
+/// A Finder-launched app has no locale at all, which leaves the shell in the
+/// "C" charset and garbles non-ASCII text. An inherited setting wins.
+#[cfg(target_os = "macos")]
+fn set_macos_locale(builder: &mut CommandBuilder) {
+    let has_locale = ["LC_ALL", "LC_CTYPE", "LANG"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
+    if has_locale {
+        return;
+    }
+    let apple_locale = std::process::Command::new("/usr/bin/defaults")
+        .args(["read", "-g", "AppleLocale"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+        .unwrap_or_default();
+    let lang = utf8_lang(&apple_locale, |name| {
+        std::path::Path::new("/usr/share/locale").join(name).exists()
+    });
+    builder.env("LANG", lang);
+}
+
 /// Spawn a local interactive shell on a fresh PTY. The session shows up in
 /// the same `state.sessions` map as SSH PTYs and is driven by ssh_write /
 /// ssh_resize / ssh_disconnect, so the frontend treats it identically.
@@ -72,6 +118,13 @@ pub async fn local_open_pty(
     let mut builder = CommandBuilder::new(&program);
     for arg in &args {
         builder.arg(arg);
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if wants_login_flag(&program, &args) {
+            builder.arg("-l");
+        }
+        set_macos_locale(&mut builder);
     }
     if let Some(d) = cwd.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
         builder.cwd(expand_tilde(d));
@@ -246,4 +299,26 @@ async fn run_local(
         }
     }
     "channel ended".into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn login_flag_only_for_plain_shells() {
+        assert!(wants_login_flag("/bin/zsh", &[]));
+        assert!(wants_login_flag("bash", &[]));
+        assert!(!wants_login_flag("/bin/zsh", &["-c".to_string()]));
+        assert!(!wants_login_flag("/Users/me/bin/screen.sh", &[]));
+    }
+
+    #[test]
+    fn lang_from_apple_locale() {
+        let has = |n: &str| n == "zh_TW.UTF-8";
+        assert_eq!(utf8_lang("zh_TW\n", has), "zh_TW.UTF-8");
+        assert_eq!(utf8_lang("zh-Hant_TW@calendar=roc", has), "zh_TW.UTF-8");
+        assert_eq!(utf8_lang("en_TW", has), "en_US.UTF-8");
+        assert_eq!(utf8_lang("", has), "en_US.UTF-8");
+    }
 }

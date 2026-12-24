@@ -13,6 +13,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon, type ISearchOptions } from "@xterm/addon-search";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { attachMacImeInput } from "./macImeInput";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import type { UnlistenFn } from "@tauri-apps/api/event";
 import { api } from "../ipc/api";
@@ -32,7 +33,7 @@ import {
 } from "../stores/tabs";
 import { closeSearch, isSearchOpenFor } from "../stores/search";
 import { general } from "../stores/general";
-import { connectionDescription, connectionUnavailable, connections, serialWindowsOnly, isLinux } from "../stores/connections";
+import { connectionDescription, connectionUnavailable, connections, serialWindowsOnly, isLinux, isMac } from "../stores/connections";
 import { connectTab, reconnectTabFromProfile } from "../stores/tabs";
 
 interface Props {
@@ -390,6 +391,8 @@ export function TerminalView(props: Props) {
       return true;
     });
 
+    onCleanup(attachMacImeInput(term));
+
     // WebKitGTK + IME (fcitx5 chewing/pinyin/ibus) workaround: xterm's
     // composition handling on Linux WebKit emits the committed text twice
     // (once via compositionend, once via the trailing input event). Take over
@@ -397,7 +400,7 @@ export function TerminalView(props: Props) {
     // swallow the bubble-phase listeners xterm registered on the textarea.
     {
       const ta = term.textarea as HTMLTextAreaElement | null;
-      if (ta) {
+      if (ta && !isMac()) {
         const ac = new AbortController();
         let endedAt = 0;
         ta.addEventListener("compositionend", (e) => {

@@ -8,11 +8,12 @@ import { WebglAddon } from "@xterm/addon-webgl";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
+import { attachMacImeInput } from "./macImeInput";
 import { api } from "../ipc/api";
 import { registerOsc52 } from "./osc52";
 import { installMiddleClickPaste, isShiftInsert } from "./middlePaste";
 import { installWordSelection } from "./wordSelect";
-import { isLinux } from "../stores/connections";
+import { isLinux, isMac } from "../stores/connections";
 import { installPlainPrimarySelection } from "./copyGuard";
 import { general } from "../stores/general";
 import {
@@ -287,6 +288,8 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
     // a smaller viewport than xterm displays.
     api.sshResize(props.sessionId, term.cols, term.rows).catch(console.error);
 
+    onCleanup(attachMacImeInput(term));
+
     // WebKitGTK + IME (fcitx5 chewing/pinyin/ibus) workaround: xterm's
     // composition handling on Linux WebKit emits the committed text twice
     // (once via compositionend, once via the trailing input event). Take over
@@ -294,7 +297,7 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
     // swallow the bubble-phase listeners xterm registered on the textarea.
     {
       const ta = term.textarea as HTMLTextAreaElement | null;
-      if (ta) {
+      if (ta && !isMac()) {
         const ac = new AbortController();
         let endedAt = 0;
         ta.addEventListener("compositionend", (e) => {
@@ -313,8 +316,15 @@ function SideTerminalView(props: { sessionId: string; parentTabId: string; onFoc
             ta.value = "";
           }
         }, { capture: true, signal: ac.signal });
-        // Focus awareness for the header. The listeners ride the same
-        // AbortController, so they are removed with everything else.
+        onCleanup(() => ac.abort());
+      }
+    }
+
+    // Focus awareness for the header (every platform).
+    {
+      const ta = term.textarea as HTMLTextAreaElement | null;
+      if (ta) {
+        const ac = new AbortController();
         ta.addEventListener("focus", () => props.onFocusChange(true), { signal: ac.signal });
         ta.addEventListener("blur", () => props.onFocusChange(false), { signal: ac.signal });
         onCleanup(() => {
