@@ -18,20 +18,37 @@ export function attachMacImeInput(term: Terminal): () => void {
   const ta = term.textarea;
   const root = term.element;
   if (!ta || !root || !isMac()) return () => {};
+  // Some keys (Space, Shift+letter) do get a keypress first, and xterm sends the
+  // character from there; the beforeinput that follows must not send it again.
+  let pressed = "";
+  const onKeyPress = (e: KeyboardEvent) => {
+    pressed = String.fromCharCode(e.charCode);
+  };
+  const clearPressed = () => {
+    pressed = "";
+  };
   // On the parent, in the capture phase, so it runs before xterm's own
   // textarea listener. xterm's custom key handler slot is already taken.
   const onKeyDown = (e: KeyboardEvent) => {
+    clearPressed();
     if (e.key === "CapsLock" && e.isComposing) e.stopPropagation();
   };
   root.addEventListener("keydown", onKeyDown, true);
+  root.addEventListener("keypress", onKeyPress, true);
+  root.addEventListener("keyup", clearPressed, true);
   const onBeforeInput = (e: InputEvent) => {
     if (e.inputType !== "insertText" || e.isComposing || !e.data) return;
+    const handled = e.data === pressed;
+    clearPressed();
+    if (handled) return;
     e.preventDefault();
     term.input(e.data);
   };
   ta.addEventListener("beforeinput", onBeforeInput);
   return () => {
     root.removeEventListener("keydown", onKeyDown, true);
+    root.removeEventListener("keypress", onKeyPress, true);
+    root.removeEventListener("keyup", clearPressed, true);
     ta.removeEventListener("beforeinput", onBeforeInput);
   };
 }
