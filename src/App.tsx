@@ -21,7 +21,7 @@ import { filesOpen, filesWidth, setFilesWidth, toggleFiles } from "./stores/file
 import { gitWidth, isGitOpen, setGitWidth, toggleGit } from "./stores/git";
 import { cycleLayout, layoutMode, setLayout } from "./stores/layout";
 import { api, type Connection } from "./ipc/api";
-import { connectionUnavailable, isMac, loadConnections } from "./stores/connections";
+import { connectionUnavailable, loadConnections } from "./stores/connections";
 import { general, loadGeneral } from "./stores/general";
 import { closeSearch, openSearch, searchTabId } from "./stores/search";
 import { actionFor } from "./stores/shortcuts";
@@ -401,18 +401,6 @@ export default function App() {
   return (
     <div style={{ display: "flex", "flex-direction": "column", height: "100%" }}>
       <div style={headerStyle}>
-        {/* Decorative macOS traffic lights — only render on macOS, since the
-         *  OS chrome there visually expects them. Drawing fake lights on
-         *  Windows / Linux looked off because the real window controls are
-         *  still in the native top-right (or different style). */}
-        <Show when={isMac()}>
-          <div style={{ display: "flex", gap: "6px", "align-items": "center", "flex-shrink": 0 }}>
-            <div style={{ width: "12px", height: "12px", "border-radius": "50%", background: C.tRed }} />
-            <div style={{ width: "12px", height: "12px", "border-radius": "50%", background: C.tYellow }} />
-            <div style={{ width: "12px", height: "12px", "border-radius": "50%", background: C.tGreen }} />
-          </div>
-        </Show>
-
         {/* Top mode: the tab strip lives here. Left mode: the AI session dock
          *  (renders nothing when no tab has an AI session). */}
         <Show when={tabsTop()} fallback={<AiDock />}>
