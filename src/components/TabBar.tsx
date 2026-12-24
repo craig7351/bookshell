@@ -34,7 +34,7 @@ import {
 import { ContextMenu, type MenuItem } from "./ContextMenu";
 import { aiSessionNameOf, aiStateOf, type AiState } from "../stores/aiStatus";
 import { general, updateGeneral } from "../stores/general";
-import { connections } from "../stores/connections";
+import { connections, isMac } from "../stores/connections";
 import { AiBadge } from "./ui/AiBadge";
 import { StartupCommandDialog } from "./StartupCommandDialog";
 
@@ -840,7 +840,12 @@ export function TabBar(props: Props) {
 
         {/* Pinned below the scroller: the one creating action never scrolls out
          *  of reach, and its shortcut chip fades in on hover. */}
-        <button class="bs-row bs-kbd-reveal" onClick={props.onNew} style={newBtnStyle}>
+        <button
+          class="bs-row bs-kbd-reveal"
+          onClick={props.onNew}
+          // macOS: the label and shortcut chip would wrap in a narrow sidebar.
+          style={isMac() ? { ...newBtnStyle, "white-space": "nowrap", overflow: "hidden" } : newBtnStyle}
+        >
           <div style={leadSlotStyle}>
             <Icon name="plus" size={16} />
           </div>
