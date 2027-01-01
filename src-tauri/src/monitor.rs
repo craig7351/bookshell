@@ -213,6 +213,77 @@ pub fn diag_record_stall(gap_ms: u64) {
     ));
 }
 
+struct ChildMem {
+    pid: u32,
+    name: String,
+    rss_mb: u64,
+    anon_mb: u64,
+}
+
+/// RSS of the WebKit helper processes spawned by `parent` (WebKitWebProcess,
+/// WebKitNetworkProcess, WebKitGPUProcess). Reads /proc directly: cheap enough
+/// to run every watchdog tick, and it picks up the new web process after a
+/// crash/reload without any bookkeeping.
+#[cfg(target_os = "linux")]
+fn webkit_children_mem(parent: u32) -> Vec<ChildMem> {
+    let mut pids: Vec<u32> = Vec::new();
+    // Children are listed per spawning thread, so walk every task.
+    if let Ok(tasks) = std::fs::read_dir(format!("/proc/{}/task", parent)) {
+        for t in tasks.flatten() {
+            if let Ok(s) = std::fs::read_to_string(t.path().join("children")) {
+                pids.extend(s.split_whitespace().filter_map(|p| p.parse::<u32>().ok()));
+            }
+        }
+    }
+    pids.sort_unstable();
+    pids.dedup();
+    let mut out = Vec::new();
+    for p in pids {
+        let Ok(status) = std::fs::read_to_string(format!("/proc/{}/status", p)) else {
+            continue;
+        };
+        let mut name = String::new();
+        let (mut rss_kb, mut anon_kb) = (0u64, 0u64);
+        for line in status.lines() {
+            let kb = || {
+                line.split_whitespace()
+                    .nth(1)
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(0)
+            };
+            if let Some(v) = line.strip_prefix("Name:") {
+                name = v.trim().to_string();
+            } else if line.starts_with("VmRSS:") {
+                rss_kb = kb();
+            } else if line.starts_with("RssAnon:") {
+                anon_kb = kb();
+            }
+        }
+        // /proc/*/status Name is truncated to 15 chars ("WebKitWebProces").
+        let name = if name.starts_with("WebKitWebProc") {
+            "WebKitWebProcess".to_string()
+        } else if name.starts_with("WebKitNetwork") {
+            "WebKitNetworkProcess".to_string()
+        } else if name.starts_with("WebKitGPU") {
+            "WebKitGPUProcess".to_string()
+        } else {
+            continue; // shells etc. are not ours to report here
+        };
+        out.push(ChildMem {
+            pid: p,
+            name,
+            rss_mb: rss_kb / 1024,
+            anon_mb: anon_kb / 1024,
+        });
+    }
+    out
+}
+
+#[cfg(not(target_os = "linux"))]
+fn webkit_children_mem(_parent: u32) -> Vec<ChildMem> {
+    Vec::new()
+}
+
 /// Spawn the watchdog thread. Wakes every 5 s; if no heartbeat has arrived for
 /// longer than `threshold`, logs one UNRESPONSIVE line (deduped) and a
 /// RECOVERED line when pings resume.
@@ -245,6 +316,7 @@ pub fn start_watchdog() {
             .checked_sub(Duration::from_secs(3600))
             .unwrap_or(now);
         let mut last_rss_mb: u64 = 0;
+        let mut last_web_mb: u64 = 0;
         loop {
             std::thread::sleep(Duration::from_secs(5));
 
@@ -253,14 +325,39 @@ pub fn start_watchdog() {
             if let Some(proc) = sys.process(pid) {
                 let rss_mb = proc.memory() / (1024 * 1024);
                 let jumped = rss_mb > last_rss_mb.saturating_add(256); // +256MB spike
-                if jumped || last_mem_log.elapsed() >= Duration::from_secs(60) {
+                // WebKit child processes (Linux only). The web content process
+                // is where the JS heap / DOM / xterm buffers live, and it is
+                // the one that froze and crashed in the field — the main
+                // process RSS above stays flat while it grows to GBs.
+                let children = webkit_children_mem(pid.as_u32());
+                let web_mb = children
+                    .iter()
+                    .filter(|c| c.name == "WebKitWebProcess")
+                    .map(|c| c.rss_mb)
+                    .sum::<u64>();
+                let web_jumped = web_mb > last_web_mb.saturating_add(256);
+                if jumped || web_jumped || last_mem_log.elapsed() >= Duration::from_secs(60) {
+                    let mut extra = String::new();
+                    for c in &children {
+                        let label = match c.name.as_str() {
+                            "WebKitWebProcess" => "web",
+                            "WebKitNetworkProcess" => "net",
+                            _ => "gpu",
+                        };
+                        extra.push_str(&format!(
+                            " {}[{}]={} MB (anon {} MB)",
+                            label, c.pid, c.rss_mb, c.anon_mb
+                        ));
+                    }
                     append_debug(&format!(
-                        "MEM rss={} MB{}",
+                        "MEM rss={} MB{}{}",
                         rss_mb,
-                        if jumped { " (spike)" } else { "" }
+                        extra,
+                        if jumped || web_jumped { " (spike)" } else { "" }
                     ));
                     last_mem_log = Instant::now();
                     last_rss_mb = rss_mb;
+                    last_web_mb = web_mb;
                 }
             }
             // No heartbeat seen yet → frontend still loading, stay quiet.
