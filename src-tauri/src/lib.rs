@@ -2,6 +2,7 @@ mod buttons;
 mod clipboard;
 mod claude_chat;
 mod config;
+mod connect_gate;
 mod files;
 mod fonts;
 mod general;

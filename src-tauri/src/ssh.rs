@@ -220,7 +220,7 @@ pub enum Cmd {
 
 pub struct Client {
     /// Set when the connection requested X11 forwarding.
-    x11: Option<Arc<crate::x11::X11Ctx>>,
+    pub(crate) x11: Option<Arc<crate::x11::X11Ctx>>,
 }
 
 #[async_trait]
@@ -281,7 +281,11 @@ pub async fn ssh_connect(
         ..Default::default()
     });
 
-    let mut session = client::connect(config, (host.as_str(), port), Client { x11: x11_ctx.clone() })
+    // `login_slot` is held through authentication: that is what sshd's
+    // MaxStartups counts.
+    let (mut session, login_slot) = crate::connect_gate::connect(&format!("{host}:{port}"), || {
+        client::connect(config.clone(), (host.as_str(), port), Client { x11: x11_ctx.clone() })
+    })
         .await
         .map_err(|e| format!("connect: {}", e))?;
 
@@ -289,6 +293,7 @@ pub async fn ssh_connect(
         .authenticate_password(&user, &password)
         .await
         .map_err(|e| format!("auth: {}", e))?;
+    drop(login_slot);
     if !auth {
         return Err("authentication failed".into());
     }
