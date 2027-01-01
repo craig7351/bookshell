@@ -1,6 +1,6 @@
 import { createEffect, createRoot, createSignal } from "solid-js";
 import { createStore } from "solid-js/store";
-import { api, type Connection, type ConnectionKind, type SerialSettings, type TabState, type UnlistenFn } from "../ipc/api";
+import { api, type AiResume, type Connection, type ConnectionKind, type SerialSettings, type TabState, type UnlistenFn } from "../ipc/api";
 import { connections, isWindows, serialWindowsOnly } from "./connections";
 
 export type TabStatus = "connecting" | "connected" | "disconnected" | "error";
@@ -24,6 +24,10 @@ export interface Tab {
    *  ~500ms after a successful reconnect. Null means no cd happens. */
   cwd?: string | null;
   startupCommand?: string | null;
+  /** Claude Code session seen running in this tab (see stores/aiResume.ts).
+   *  On reconnect the tab runs `cd <cwd> && claude --resume <id>` instead of
+   *  the marked-cwd `cd` and the startup command. */
+  aiResume?: AiResume | null;
   note?: string | null;
   /** Persisted per-tab width (px) of the right-side Git panel. */
   gitWidth?: number | null;
@@ -201,6 +205,17 @@ export function setTabCwd(id: string, cwd: string | null) {
   updateTab(id, { cwd });
 }
 
+export function setTabAiResume(id: string, aiResume: AiResume | null) {
+  const t = state.tabs.find((x) => x.id === id);
+  if (!t) return;
+  const cur = t.aiResume ?? null;
+  if (
+    cur?.session_id === aiResume?.session_id && cur?.cwd === aiResume?.cwd &&
+    (cur?.args ?? []).join("\u0000") === (aiResume?.args ?? []).join("\u0000")
+  ) return;
+  updateTab(id, { aiResume });
+}
+
 export function setTabGitWidth(id: string, width: number) {
   updateTab(id, { gitWidth: width });
 }
@@ -327,6 +342,20 @@ async function restoreCwd(tabId: string, sessionId: string) {
     await api.sshWrite(sessionId, `cd '${escaped}'\r`);
   } catch (e) {
     console.warn("restoreCwd write", e);
+  }
+}
+
+async function resumeAiSession(tabId: string, sessionId: string) {
+  await new Promise((r) => setTimeout(r, 500));
+  const t = state.tabs.find((x) => x.id === tabId);
+  const resume = t?.aiResume;
+  if (!t || !resume || t.sessionId !== sessionId || t.status !== "connected") return;
+  const q = (v: string) => `'${v.replace(/'/g, "'\\''")}'`;
+  try {
+    const flags = (resume.args ?? []).map((a) => " " + q(a)).join("");
+    await api.sshWrite(sessionId, `cd ${q(resume.cwd)} && claude${flags} --resume ${q(resume.session_id)}\r`);
+  } catch (e) {
+    console.warn("resumeAiSession write", e);
   }
 }
 
@@ -564,6 +593,14 @@ export async function connectTab(
       }).catch(() => {});
     }
     const x11Ready = args.x11 ? exportX11Env(tabId, sid, output) : Promise.resolve();
+    if (restoreMarkedCwd && state.tabs.find((t) => t.id === tabId)?.aiResume) {
+      // The agent was still running when the tab went away: bring it back
+      // in its own directory. This replaces the marked-cwd cd and the startup
+      // command, which would otherwise be typed into the resumed agent.
+      pendingStartupCommands.delete(tabId);
+      void x11Ready.then(() => resumeAiSession(tabId, sid));
+      return;
+    }
     scheduleStartupCommand(
       tabId,
       sid,
@@ -799,6 +836,7 @@ export function persistedTabsSnapshot(): {
       passthrough: t.passthrough,
       cwd: t.cwd ?? null,
       startup_command: t.startupCommand ?? null,
+      ai_resume: t.aiResume ?? null,
       note: t.note ?? null,
       git_width: t.gitWidth ?? null,
       group_id: t.groupId ?? null,
@@ -873,6 +911,9 @@ createRoot(() => {
       void t.passthrough;
       void t.cwd;
       void t.startupCommand;
+      void t.aiResume?.session_id;
+      void t.aiResume?.cwd;
+      void t.aiResume?.args;
       void t.note;
       void t.gitWidth;
       void t.groupId;
@@ -920,6 +961,7 @@ export async function restoreTabs(): Promise<string[] | null> {
       passthrough: t.passthrough,
       cwd: t.cwd ?? null,
       startupCommand: pendingStartupCommands.get(t.id) ?? null,
+      aiResume: t.ai_resume ?? null,
       note: t.note ?? null,
       gitWidth: t.git_width ?? null,
       groupId: t.group_id ?? null,

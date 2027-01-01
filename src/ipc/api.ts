@@ -210,6 +210,9 @@ export const api = {
   tabsLoadState: () => invoke<TabsFile>("tabs_load_state"),
   tabsSaveState: (state: TabsFile) => invoke<void>("tabs_save_state", { state }),
 
+  aiSessionProbe: (sessionId: string) =>
+    invoke<AiSessionInfo | null>("ai_session_probe", { sessionId }),
+
   claudeProjects: (source: ClaudeSource) => invoke<string[]>("claude_projects", { source }),
   claudeSessions: (source: ClaudeSource, project: string, offset: number, previews: boolean) =>
     invoke<ClaudeSessionList>("claude_sessions", { source, project, offset, previews }),
@@ -349,9 +352,25 @@ export interface TabState {
   passthrough: boolean;
   cwd?: string | null;
   startup_command?: string | null;
+  ai_resume?: AiResume | null;
   note?: string | null;
   git_width?: number | null;
   group_id?: string | null;
+}
+
+/** Claude Code session to `claude --resume` when the tab reconnects. */
+export interface AiResume {
+  session_id: string;
+  cwd: string;
+  /** Claude's own flags, passed again with --resume. */
+  args?: string[];
+}
+
+export interface AiSessionInfo {
+  session_id: string;
+  cwd: string;
+  name: string | null;
+  args: string[];
 }
 
 export interface TabGroupState {
