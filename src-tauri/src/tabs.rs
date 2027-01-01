@@ -19,6 +19,11 @@ pub struct TabState {
     pub cwd: Option<String>,
     #[serde(default)]
     pub startup_command: Option<String>,
+    /// Claude Code session last seen running in this tab. Set by the AI
+    /// resume probe, cleared when the agent exits normally; on reconnect the
+    /// tab runs `cd <cwd> && claude --resume <session_id>`.
+    #[serde(default)]
+    pub ai_resume: Option<AiResume>,
     #[serde(default)]
     pub note: Option<String>,
     /// Per-tab width (px) of the right-side Git panel. Persisted so each tab
@@ -29,6 +34,15 @@ pub struct TabState {
     /// `TabsFile::groups`; a tab with no `group_id` is ungrouped.
     #[serde(default)]
     pub group_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiResume {
+    pub session_id: String,
+    pub cwd: String,
+    /// Claude's own flags (e.g. --dangerously-skip-permissions), passed again.
+    #[serde(default)]
+    pub args: Vec<String>,
 }
 
 /// A collapsible category the user drags tabs into.

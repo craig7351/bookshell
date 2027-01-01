@@ -1,3 +1,4 @@
+mod ai_resume;
 mod buttons;
 mod clipboard;
 mod claude_chat;
@@ -61,6 +62,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             ssh::ssh_connect,
+            ai_resume::ai_session_probe,
             x11::x11_probe,
             ssh::ssh_open_pty,
             local_pty::local_open_pty,

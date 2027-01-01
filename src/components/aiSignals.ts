@@ -1,5 +1,6 @@
 import type { IDisposable, Terminal } from "@xterm/xterm";
 import { aiAttention, aiFinished, aiForget, aiPresence, aiSessionName, aiWorking } from "../stores/aiStatus";
+import { aiSessionEnded } from "../stores/aiResume";
 
 /**
  * Title prefixes that mean "an agent is working". Claude Code animates its
@@ -33,6 +34,10 @@ export function sessionNameFromTitle(title: string): string | undefined {
 export function registerAiSignals(term: Terminal, tabId: string): IDisposable {
   let titleWorking = false;
   let progressWorking = false;
+  // Seen an agent title in this terminal's lifetime. Only a live open → closed
+  // edge means the agent exited; a fresh terminal after a crash starts closed
+  // and must not wipe the session it is about to resume.
+  let titlePresent = false;
 
   const setTitleWorking = (working: boolean) => {
     if (working && !titleWorking) aiWorking(tabId);
@@ -42,7 +47,10 @@ export function registerAiSignals(term: Terminal, tabId: string): IDisposable {
 
   const disposables: IDisposable[] = [
     term.onTitleChange((title) => {
-      aiPresence(tabId, SESSION_TITLE.test(title));
+      const present = SESSION_TITLE.test(title);
+      if (titlePresent && !present) aiSessionEnded(tabId);
+      titlePresent = present;
+      aiPresence(tabId, present);
       aiSessionName(tabId, sessionNameFromTitle(title));
       setTitleWorking(WORKING_TITLE.test(title));
     }),
